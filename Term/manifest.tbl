@@ -3,7 +3,7 @@
   files = {
     ["app.lua"] = {
       url = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/Term/app.lua",
-      sha256 = "3b4e556aa5c511a2cceecb961fe25a6fdc95e96f371c10443634d82d27e1a38f"
+      sha256 = "384d0e4bdf0c2accd24194050c508fabd0fc898a979504936110c4c7d9926ea9"
     }
   }
 }
