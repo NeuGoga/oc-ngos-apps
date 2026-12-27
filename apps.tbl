@@ -16,5 +16,11 @@
     name = "Music",
     desc = "Tape player: record a song onto a cassette and play it",
     manifest = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/Music/manifest.tbl"
+  },
+  {
+    id = "BeeManager",
+    name = "BeeManager",
+    desc = "Keeps resources stocked by swapping bees in Industrial Apiaries (beta, needs a robot)",
+    manifest = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/BeeManager/manifest.tbl"
   }
 }

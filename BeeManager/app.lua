@@ -1,0 +1,406 @@
+-- BeeManager screen. Works as an NgOS app (/apps/BeeManager/app.lua) and in plain OpenOS.
+local component = require("component")
+local computer  = require("computer")
+local event     = require("event")
+local unicode   = require("unicode")
+
+local HOME = "/apps/BeeManager/"
+local gpu = component.gpu
+local w, h = gpu.getResolution()
+local ngos = _G.ngos
+local T = ngos and ngos.theme or { bg = 0x000000, header = 0x333333, headerText = 0x00FFFF,
+  accent = 0x0000FF, text = 0xFFFFFF, warn = 0xFFFF00, err = 0xFF0000, white = 0xFFFFFF }
+local GREEN, GRAY = 0x00FF00, 0x999999
+
+-- The engine stays in memory, so opening the app again shows the same one.
+local E = _G.beemanager
+if not E then
+  E = dofile(HOME .. "engine.lua")
+  _G.beemanager = E
+  E.load()
+end
+E.start()
+
+---------------------------------------------------------------- drawing
+local buttons, scroll, page = {}, 0, nil
+
+local function put(x, y, text, fg, bg, width)
+  gpu.setBackground(bg or T.bg)
+  gpu.setForeground(fg or T.text)
+  text = unicode.sub(tostring(text), 1, width)
+  gpu.set(x, y, text .. string.rep(" ", width - unicode.len(text)))
+end
+local function line(y, text, fg, bg) put(1, y, text, fg, bg, w) end
+local function cut(text, n)
+  text = unicode.sub(tostring(text), 1, n)
+  return text .. string.rep(" ", n - unicode.len(text))
+end
+
+local function area(x1, x2, y, action) buttons[#buttons + 1] = { x1 = x1, x2 = x2, y = y, action = action } end
+local function button(x, y, text, action)
+  text = " " .. text .. " "
+  put(x, y, text, T.white, T.accent, #text)
+  area(x, x + #text - 1, y, action)
+  return x + #text + 1
+end
+
+local function number(n)
+  if not n then return "?" end
+  local s = ("%.0f"):format(n):reverse():gsub("(%d%d%d)", "%1,"):reverse()
+  return (s:gsub("^,", ""))
+end
+
+local function title(text)                      -- NgOS owns the last two cells of row 1
+  put(1, 1, " " .. text, T.headerText, T.header, w - 2)
+end
+
+local function clear(y1, y2) for y = y1, y2 do line(y, "") end end
+
+---------------------------------------------------------------- pages
+local mainPage, setupPage, editPage
+
+local function open(p) page, scroll = p, 0 end
+
+-- Search list: type a part of the name, then click or press Enter.
+-- rows: { text, right, color, value }.  free = the typed text itself may be used.
+local function picker(heading, rows, free, note, done, back)
+  local p = { text = "", at = 1, top = 0 }
+  local shown
+  local function filter()
+    shown = {}
+    local words = {}
+    for word in unicode.lower(p.text):gmatch("%S+") do words[#words + 1] = word end
+    for _, r in ipairs(rows) do
+      r.search = r.search or unicode.lower(r.text .. " " .. (r.right or ""))
+      local fits = true
+      for _, word in ipairs(words) do fits = fits and r.search:find(word, 1, true) end
+      if fits then
+        shown[#shown + 1] = r
+        -- names that start with the typed text first, then names that contain it
+        local at = p.text ~= "" and unicode.lower(r.text):find(unicode.lower(p.text), 1, true)
+        r.order = #shown + (at == 1 and 0 or at and 1e5 or 2e5)
+      end
+    end
+    table.sort(shown, function(a, b) return a.order < b.order end)
+    if free and p.text ~= "" then
+      shown[#shown + 1] = { text = p.text, right = "use exactly what I typed", value = p.text, typed = true }
+    end
+    p.at, p.top = 1, 0
+  end
+  filter()
+  local size = h - 6
+  local function move(by)
+    p.at = math.max(1, math.min(#shown, p.at + by))
+    if p.at <= p.top then p.top = p.at - 1 end
+    if p.at > p.top + size then p.top = p.at - size end
+  end
+  function p.draw()
+    title(heading)
+    local x = button(2, 2, "Back", back)
+    put(x, 2, note or "", T.warn, nil, w - x + 1)
+    line(3, " Search: " .. p.text .. "_", T.white, T.header)
+    line(4, (" %d found. Type, use arrows or mouse wheel, Enter or click to choose"):format(#shown), GRAY)
+    for i = 1, size do
+      local r, y = shown[p.top + i], 4 + i
+      if r then
+        local selected = p.top + i == p.at
+        line(y, (" %s %s"):format(cut(r.text, 30), r.right or ""), r.color, selected and T.accent or nil)
+        area(1, w, y, function() done(r) end)
+      else
+        line(y, "")
+      end
+    end
+    clear(5 + size, h)
+  end
+  function p.key(char, code)
+    if code == 28 then if shown[p.at] then done(shown[p.at]) end
+    elseif code == 14 then p.text = unicode.sub(p.text, 1, -2) filter()
+    elseif code == 200 then move(-1)
+    elseif code == 208 then move(1)
+    elseif code == 201 then move(-size)
+    elseif code == 209 then move(size)
+    elseif char >= 32 and char ~= 127 then p.text = p.text .. unicode.char(char) filter() end
+  end
+  function p.wheel(by) move(-by * 3) end
+  function p.paste(text) p.text = p.text .. text:gsub("%c", "") filter() end
+  open(p)
+end
+
+local function askNumber(heading, old, done, back)
+  local p = { text = old and ("%.0f"):format(old) or "" }
+  local function ok()
+    local n = tonumber(p.text)
+    if n then done(math.floor(n)) end
+  end
+  function p.draw()
+    title(heading)
+    clear(2, h)
+    put(2, 4, "Number: " .. p.text .. "_", T.white, T.header, 40)
+    put(2, 5, number(tonumber(p.text)), GRAY, nil, 40)
+    button(button(2, 7, "OK", ok), 7, "Cancel", back)
+    local x = 2
+    for _, add in ipairs({ 1000, 10000, 100000, 1000000 }) do
+      x = button(x, 9, "+" .. number(add), function()
+        p.text = ("%.0f"):format((tonumber(p.text) or 0) + add)
+      end)
+    end
+    button(x, 9, "Clear", function() p.text = "" end)
+  end
+  function p.key(char, code)
+    if code == 28 then ok()
+    elseif code == 14 then p.text = p.text:sub(1, -2)
+    elseif char >= 48 and char <= 57 and #p.text < 12 then p.text = p.text .. string.char(char) end
+  end
+  open(p)
+end
+
+-- Bees in your ME network first, then every other bee of the modpack.
+local function pickBee(heading, done, back)
+  local rows, mine, combs = {}, E.me and E.scanBees() or {}, {}
+  local file = io.open(HOME .. "beedb.txt", "r")
+  if file then
+    for l in file:lines() do
+      local name, mod, made = l:match("^(.-)|(.-)|(.*)$")
+      if name then combs[name:lower()] = { name = name, mod = mod, made = made } end
+    end
+    file:close()
+  end
+  for key, b in pairs(mine) do
+    local info = combs[key]
+    local what = b.princess and b.drone and "IN ME" or b.princess and "ME: no drone!"
+      or b.queen and "ME: mated queen" or "ME: drone only"
+    rows[#rows + 1] = { text = b.name, right = cut(what, 16) .. (info and info.made or ""),
+      color = b.princess and b.drone and GREEN or T.warn, value = b.name, rank = 1 }
+  end
+  for key, info in pairs(combs) do
+    if not mine[key] then
+      rows[#rows + 1] = { text = info.name, right = cut(info.mod, 16) .. info.made, value = info.name, rank = 2 }
+    end
+  end
+  table.sort(rows, function(a, b)
+    if a.rank ~= b.rank then return a.rank < b.rank end
+    return a.text < b.text
+  end)
+  picker(heading, rows, true, nil, function(r) done(r.value) end, back)
+end
+
+local function pickResource(heading, done, back)
+  local rows, names, note = {}, {}, "ME network not connected yet, type the exact name"
+  if E.me then names, note = E.listItems() end
+  for _, n in ipairs(names) do
+    rows[#rows + 1] = { text = n.text, right = n.fluid and "fluid, in litres" or "", fluid = n.fluid, value = n.text }
+  end
+  for _, it in ipairs(E.items) do
+    rows[#rows + 1] = { text = it.name, right = "already in your list", color = GREEN, value = it.name, fluid = it.fluid }
+  end
+  picker(heading, rows, true, note, function(r) done(r.value, r.fluid) end, back)
+end
+
+local function saveAndShow(name)
+  E.save()
+  if name and E.byName[name] then open(editPage(name)) else open(mainPage) end
+end
+
+local function addNew()
+  local back = function() open(mainPage) end
+  pickBee("1/3 Which bee?", function(bee)
+    pickResource("2/3 What do you get from " .. bee .. " combs?", function(name, fluid)
+      local function finish(n)
+        E.addBee(bee, name)
+        if n then E.setTarget(name, n, fluid) end
+        saveAndShow()
+      end
+      if E.targets[name] then finish()
+      else askNumber("3/3 How much " .. name .. " to keep?", nil, finish, back) end
+    end, back)
+  end, back)
+end
+
+function editPage(name)
+  local p = {}
+  local back = function() open(p) end
+  function p.draw()
+    local it = E.byName[name]
+    if not it then open(mainPage) return end
+    title(name)
+    clear(2, h)
+    button(2, 2, "Back", function() open(mainPage) end)
+    put(2, 4, ("In ME: %s   Wanted: %s"):format(number(it.have), number(it.target)), nil, nil, w - 2)
+    local x = button(2, 6, "Change amount", function()
+      askNumber("How much " .. name .. " to keep?", it.target, function(n)
+        if n > 0 then E.setTarget(name, n, it.fluid) end
+        saveAndShow(name)
+      end, back)
+    end)
+    x = button(x, 6, "Add bee", function()
+      pickBee("Which other bee makes " .. name .. "?", function(bee)
+        E.addBee(bee, name)
+        saveAndShow(name)
+      end, back)
+    end)
+    button(x, 6, p.sure and "Really delete?" or "Delete", function()
+      if not p.sure then p.sure = true return end
+      E.removeItem(name)
+      saveAndShow()
+    end)
+    put(2, 8, "Bees that make it:", T.headerText, nil, w - 2)
+    for i, bee in ipairs(it.bees) do
+      if 8 + i <= h then
+        put(2, 8 + i, bee, nil, nil, 40)
+        button(44, 8 + i, "Remove", function() E.removeBee(bee, name) saveAndShow(name) end)
+      end
+    end
+  end
+  return p
+end
+
+mainPage = {}
+function mainPage.draw()
+  title("Bee manager" .. (E.paused and "  [PAUSED]" or ""))
+  local x = button(2, 2, E.paused and "Start" or "Pause", function() E.pause(not E.paused) end)
+  x = button(x, 2, "+ Add", addNew)
+  x = button(x, 2, "Setup", function() open(setupPage) end)
+  x = button(x, 2, "Up", function() scroll = math.max(0, scroll - 5) end)
+  x = button(x, 2, "Down", function() scroll = scroll + 5 end)
+  put(x, 2, "click a row to change it", GRAY, nil, w - x + 1)
+  line(3, "")
+
+  local y, last = 4, h - 5
+  local function row(text, color, bg)
+    if y <= last then line(y, text, color, bg) y = y + 1 return true end
+  end
+  if #E.apiaries == 0 then row(" " .. E.status, T.warn) end
+  for _, e in ipairs(E.errors) do row("  ! " .. e, T.err) end
+  for _, a in ipairs(E.apiaries) do
+    if a.item and y <= last then area(1, w, y, function() if E.byName[a.item] then open(editPage(a.item)) end end) end
+    row((" %s %s %s%s"):format(cut(a.name, 11), cut(a.state, 10),
+      a.bee and (a.bee .. " -> " .. a.item) or "-",
+      a.state == "UNLOADING" and a.left and ("  (cycle ends in " .. a.left .. " s)") or ""),
+      a.state == "WORKING" and GREEN or a.state == "PROBLEM" and T.err or T.warn)
+    if a.note then row("    ! " .. a.note, T.err) end
+    if a.robot.energy and a.robot.energy < 20 then row("    ! robot battery " .. a.robot.energy .. "%", T.err) end
+  end
+  for _, e in ipairs(E.problems or {}) do row("  ! " .. e, T.warn) end
+  row("")
+  local nameWidth = math.max(20, w - 56)
+  row((" %s %13s %13s %5s  %s"):format(cut("RESOURCE", nameWidth), "IN ME", "WANTED", "FILL", "STATUS"),
+    T.headerText, T.header)
+  scroll = math.min(scroll, math.max(0, #E.items - (last - y + 1)))
+  local place = 0
+  for i, it in ipairs(E.items) do
+    local worker = E.used("item", it.name)
+    local status, color = "enough", T.text
+    if worker then status, color = worker.name .. ": " .. tostring(worker.bee), GREEN
+    elseif not it.have then status = "reading"
+    elseif it.wanted then place = place + 1 status, color = "queue #" .. place, T.warn end
+    if i > scroll and y <= last then
+      area(1, w, y, function() open(editPage(it.name)) end)
+      row((" %s %13s %13s %4d%%  %s"):format(cut(it.name, nameWidth), number(it.have), number(it.target),
+        math.min(999, math.floor((it.have or 0) / it.target * 100)), status), color)
+    end
+  end
+  if #E.items == 0 then row(" Nothing yet. Press + Add.", T.warn) end
+  while y <= last do row("") end
+
+  line(h - 4, " LOG", T.headerText, T.header)
+  for i = 1, 4 do
+    local e = E.log[#E.log - 4 + i]
+    line(h - 4 + i, e and (" " .. e.time .. "  " .. e.text) or "")
+  end
+end
+
+setupPage = {}
+local function choose(setting, ctype)           -- next address in the list
+  local list, at = E.list(ctype), 0
+  for i, addr in ipairs(list) do if addr == E.cfg[setting] then at = i end end
+  E.cfg[setting] = list[at + 1] or ""
+end
+function setupPage.draw()
+  title("Setup")
+  clear(2, h)
+  local x = button(2, 2, "Back", function() open(mainPage) end)
+  button(x, 2, "Reload files and hardware", function() E.load() end)
+  local y = 4
+  local function setting(name, value, explain, action)
+    put(2, y, name, nil, nil, 26)
+    button(28, y, value, action)
+    put(4, y + 1, explain, GRAY, nil, w - 4)
+    y = y + 2
+  end
+  local function numeric(field, heading, max)
+    return function()
+      askNumber(heading, E.cfg[field], function(n)
+        E.cfg[field] = math.min(n, max)
+        E.save()
+        open(setupPage)
+      end, function() open(setupPage) end)
+    end
+  end
+  if E.broken then
+    for i, e in ipairs(E.errors) do put(2, 3 + i, e, T.err, nil, w - 2) end
+    return
+  end
+  local c = E.cfg
+  setting("Work again below", c.resume .. " %", "of the wanted amount",
+    numeric("resume", "Work again below how many percent?", 100))
+  setting("Take turns after", c.rotate_minutes == 0 and "never" or c.rotate_minutes .. " min",
+    "let the next resource in the queue have the apiary (0 = never)",
+    numeric("rotate_minutes", "Take turns after how many minutes? (0 = never)", 100000))
+  setting("Warn after", c.warn_minutes == 0 and "never" or c.warn_minutes .. " min",
+    "when a bee works but its resource does not grow (0 = never)",
+    numeric("warn_minutes", "Warn after how many minutes? (0 = never)", 100000))
+  setting("Use queens from ME", c.use_queens and "yes" or "no",
+    "a mated queen hides her mate, so she could be a hybrid mother",
+    function() c.use_queens = not c.use_queens E.save() end)
+  setting("ME Interface", c.me == "" and "automatic" or c.me:sub(1, 8), "the one that touches the robot; click for the next",
+    function() choose("me", "me_interface") E.save() E.load() end)
+  setting("Database Upgrade", c.database == "" and "automatic" or c.database:sub(1, 8), "click for the next one",
+    function() choose("database", "database") E.save() E.load() end)
+  for _, e in ipairs(E.errors) do if y < h then put(2, y, "! " .. e, T.err, nil, w - 2) y = y + 1 end end
+  if #E.apiaries > 0 then
+    put(2, y, ("%d apiaries, %d robots connected"):format(#E.apiaries, #E.robots), GREEN, nil, w - 2)
+  end
+end
+
+---------------------------------------------------------------- main loop
+page = mainPage
+local nextDraw = 0
+gpu.setBackground(T.bg)
+gpu.fill(1, 1, w, h, " ")
+while true do
+  if computer.uptime() >= nextDraw then
+    nextDraw = computer.uptime() + 1
+    buttons = {}
+    page.draw()
+  end
+  local ev
+  if ngos then ev = { coroutine.yield() } else ev = { event.pull(0.5) } end
+  if ev[1] == "touch" then
+    for _, b in ipairs(buttons) do
+      if ev[4] == b.y and ev[3] >= b.x1 and ev[3] <= b.x2 then
+        b.action()
+        break
+      end
+    end
+    nextDraw = 0
+  elseif ev[1] == "key_down" and page.key then
+    page.key(ev[3] or 0, ev[4] or 0)
+    nextDraw = 0
+  elseif ev[1] == "clipboard" and page.paste then
+    page.paste(ev[3] or "")
+    nextDraw = 0
+  elseif ev[1] == "scroll" then
+    if page.wheel then page.wheel(ev[5] or 0) else scroll = math.max(0, scroll - (ev[5] or 0)) end
+    nextDraw = 0
+  elseif ev[1] == "refresh" then
+    nextDraw = 0
+  elseif ev[1] == "interrupted" and not ngos then
+    E.stop()
+    _G.beemanager = nil
+    gpu.setBackground(0x000000)
+    gpu.setForeground(0xFFFFFF)
+    require("term").clear()
+    print("BeeManager stopped. The bees stay where they are and KEEP WORKING.")
+    return
+  end
+end

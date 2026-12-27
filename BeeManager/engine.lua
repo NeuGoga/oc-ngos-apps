@@ -1,0 +1,835 @@
+-- BeeManager engine: decides which bee works in which Industrial Apiary.
+-- It runs from an OpenOS timer, so it keeps working while the app is minimized.
+--
+-- While an apiary runs, its bees are in NO slot: the game keeps the next princess
+-- and drones in a hidden list until the cycle ends, and with the Automation Upgrade
+-- the next cycle starts in the same tick. So bees are taken out like this:
+-- switch the apiary off, let the running cycle finish, and then princess and drones
+-- lie still in their slots, where the robot can take them.
+
+local component = require("component")
+local computer  = require("computer")
+local event     = require("event")
+local fs        = require("filesystem")
+local serial    = require("serialization")
+
+local DIR, PORT = "/etc/bees/", 4477
+local SIDE_NAMES = { [0] = "down", "up", "north", "south", "west", "east" }
+local OFFSET = { [0] = { 0, -1, 0 }, { 0, 1, 0 }, { 0, 0, -1 }, { 0, 0, 1 }, { -1, 0, 0 }, { 1, 0, 0 } }
+local AUTOMATION = 32215                      -- damage value of the Automation Upgrade
+local BEE_ITEMS = { "Forestry:beePrincessGE", "Forestry:beeQueenGE", "Forestry:beeDroneGE" }
+local DEFAULTS = { resume = 90, rotate_minutes = 0, warn_minutes = 30, use_queens = false,
+                   me = "", database = "", robots = {} }
+
+local E = { apiaries = {}, items = {}, log = {}, errors = {}, robots = {}, bees = {}, targets = {},
+            cfg = {}, blocked = {}, trusted = {}, clock = 0, paused = false, status = "Starting" }
+E.DEFAULTS = DEFAULTS
+
+---------------------------------------------------------------- helpers
+local function say(text)
+  if E.log[#E.log] and E.log[#E.log].text == text then return end
+  E.log[#E.log + 1] = { time = os.date("%H:%M"), text = text }
+  if #E.log > 50 then table.remove(E.log, 1) end
+end
+E.say = say
+
+local function call(addr, method, ...)
+  local r = table.pack(pcall(component.invoke, addr, method, ...))
+  if not r[1] then return nil, tostring(r[2]) end
+  return table.unpack(r, 2, r.n)
+end
+
+local function wait(seconds)
+  local untilClock = E.clock + seconds
+  repeat coroutine.yield() until E.clock >= untilClock
+end
+
+local function waitFor(test, seconds)
+  local untilClock = E.clock + seconds
+  while true do
+    if test() then return true end
+    if E.clock >= untilClock then return false end
+    wait(0.3)
+  end
+end
+
+---------------------------------------------------------------- config files
+local function readTable(name)
+  local path = DIR .. name
+  local h = io.open(path, "r")
+  if not h then return {} end                   -- a missing file is an empty one
+  local text = h:read("*a")
+  h:close()
+  local fn, err = load(text, name, "t", {})
+  local ok, t
+  if fn then ok, t = pcall(fn) end
+  if type(t) == "table" and ok then return t end
+  E.errors[#E.errors + 1] = tostring(err or t or (name .. " is not a table"))
+end
+
+local function writeTable(name, comment, t)
+  local keys = {}
+  for k in pairs(t) do keys[#keys + 1] = k end
+  table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+  local h, err = io.open(DIR .. name, "w")
+  if not h then say("Cannot write " .. name .. ": " .. tostring(err)) return end
+  h:write("-- " .. comment .. "\nreturn {\n")
+  for _, k in ipairs(keys) do
+    local v = t[k]
+    v = type(v) == "string" and ("%q"):format(v) or type(v) == "table" and serial.serialize(v) or tostring(v)
+    h:write(("  [%q] = %s,\n"):format(k, v))
+  end
+  h:write("}\n")
+  h:close()
+end
+
+local function saveState()
+  local t = { trusted = E.trusted, inside = {} }
+  for _, a in ipairs(E.apiaries) do
+    t.inside[a.machine] = a.loaded and { bee = a.bee, item = a.item, paired = a.paired } or a.before
+  end
+  local h = io.open(DIR .. "state", "w")
+  if h then h:write(serial.serialize(t)); h:close() end
+end
+
+local function buildItems()
+  local old, problems = E.byName or {}, {}
+  E.items, E.byName = {}, {}
+  for name, target in pairs(E.targets) do
+    local fluid = type(target) == "table" and target.fluid or nil
+    local amount = type(target) == "table" and target.amount or target
+    if type(name) == "string" and type(amount) == "number" and amount > 0 then
+      local it = old[name] or { name = name }
+      it.target, it.fluid, it.bees = amount, fluid, {}
+      it.wanted = nil
+      E.items[#E.items + 1], E.byName[name] = it, it
+    else
+      problems[#problems + 1] = "targets.cfg: bad amount for " .. tostring(name)
+    end
+  end
+  for bee, made in pairs(E.bees) do
+    for _, name in ipairs(type(made) == "table" and made or { made }) do
+      local it = E.byName[name]
+      if it then it.bees[#it.bees + 1] = bee end
+    end
+  end
+  for _, it in ipairs(E.items) do
+    table.sort(it.bees)
+    if #it.bees == 0 then problems[#problems + 1] = "no bee makes " .. it.name end
+  end
+  table.sort(problems)
+  E.problems = problems
+  E.scanAt = 0
+end
+
+function E.save()
+  writeTable("bees.cfg", "bee = resource you get after processing its combs", E.bees)
+  writeTable("targets.cfg", "resource = amount to keep in the ME network", E.targets)
+  writeTable("settings.cfg", "see README; everything here can be changed in the app", E.cfg)
+  buildItems()
+end
+
+function E.addBee(bee, resource)
+  local made = E.bees[bee]
+  if type(made) ~= "table" then made = made and { made } or {} end
+  for _, name in ipairs(made) do if name == resource then return end end
+  made[#made + 1] = resource
+  E.bees[bee] = #made == 1 and made[1] or made
+  E.blocked[bee] = nil
+end
+
+function E.removeBee(bee, resource)
+  local made, keep = E.bees[bee], {}
+  for _, name in ipairs(type(made) == "table" and made or { made }) do
+    if name ~= resource then keep[#keep + 1] = name end
+  end
+  E.bees[bee] = #keep > 1 and keep or keep[1]
+end
+
+function E.setTarget(resource, amount, fluid)
+  E.targets[resource] = fluid and { amount = amount, fluid = true } or amount
+end
+
+function E.removeItem(resource)
+  E.targets[resource] = nil
+  for _, bee in ipairs(E.byName[resource] and E.byName[resource].bees or {}) do
+    E.removeBee(bee, resource)
+  end
+end
+
+---------------------------------------------------------------- ME network
+local function count(it)
+  if it.fluid then
+    local list = call(E.me, "getFluidsInNetwork")
+    if type(list) ~= "table" then return nil end
+    for _, f in ipairs(list) do
+      if f.label == it.name or f.name == it.name then return math.floor(f.amount or f.size or 0) end
+    end
+    return 0
+  end
+  if it.id then                                 -- quick question about one exact item
+    local st = call(E.me, "getItemInNetwork", it.id)
+    if type(st) == "table" and st.label == it.name then return math.floor(st.size or 0) end
+  end
+  local list = call(E.me, "getItemsInNetwork", { label = it.name })
+  if type(list) ~= "table" then return nil end
+  local total, last, kinds = 0, nil, 0
+  for _, st in ipairs(list) do
+    if st.label == it.name then total, last, kinds = total + (st.size or 0), st, kinds + 1 end
+  end
+  it.id = kinds == 1 and not last.hasTag and { name = last.name, damage = last.damage } or nil
+  return math.floor(total)
+end
+
+-- Bees in the ME network: species in lower case -> { name, princess, queen, drone, count }
+function E.scanBees()
+  local list = call(E.me, "getItemsInNetworkById", BEE_ITEMS)
+  if type(list) ~= "table" then return nil end
+  local found = {}
+  for _, st in ipairs(list) do
+    local kind = tostring(st.name):lower():match("bee(%a+)ge$")
+    local species = tostring(st.label):match("^(.*)%s+%S+$")
+    if species and (kind == "princess" or kind == "queen" or kind == "drone") then
+      local key = species:lower()
+      found[key] = found[key] or { name = species }
+      found[key][kind] = { label = st.label, name = st.name }
+    end
+  end
+  return found
+end
+
+-- Names for the search list. Two smaller questions need less memory than one.
+function E.listItems()
+  local names, seen = {}, {}
+  local function add(label, fluid)
+    if type(label) == "string" and not seen[label] then
+      seen[label] = true
+      names[#names + 1] = { text = label, fluid = fluid }
+    end
+  end
+  for _, craftable in ipairs({ false, true }) do
+    local list = call(E.me, "getItemsInNetwork", { hasTag = false, isCraftable = craftable })
+    if type(list) ~= "table" then return names, "Too many items to list, type the exact name" end
+    for _, st in ipairs(list) do add(st.label) end
+  end
+  for _, f in ipairs(call(E.me, "getFluidsInNetwork") or {}) do add(f.label, true) end
+  table.sort(names, function(a, b) return a.text < b.text end)
+  return names
+end
+
+---------------------------------------------------------------- talking to the robots
+local replies, counter = {}, 0
+
+local function onMessage(_, _, from, port, _, tag, id, text)
+  if port ~= PORT or tag ~= "bees!" then return end
+  local ok, reply = pcall(serial.unserialize, text or "")
+  if ok and type(reply) == "table" then
+    replies[id] = replies[id] or {}
+    replies[id][from] = reply
+  end
+end
+
+local function newId()
+  counter = counter + 1
+  return ("%d-%d-%d"):format(math.floor(computer.uptime() * 20), counter, math.random(1, 1e6))
+end
+
+-- Repeats with the same id until answered; the robot never does the same id twice.
+local function ask(robot, cmd, args)
+  local id, text = newId(), serial.serialize(args or {})
+  for _ = 1, 5 do
+    call(E.modem, "send", robot.address, PORT, "bees?", id, cmd, text)
+    if waitFor(function() return replies[id] and replies[id][robot.address] end, 6) then
+      local reply = replies[id][robot.address]
+      replies = {}
+      robot.energy = reply.energy
+      return reply
+    end
+  end
+  return { bad = "robot does not answer (power? bees script running?)", silent = true }
+end
+
+---------------------------------------------------------------- stopping an apiary
+-- Off, then wait until the hidden list has been emptied into the slots.
+local function finishCycle(a)
+  call(a.machine, "setWorkAllowed", false)
+  local last, since, unreadable = nil, E.clock, 0
+  while true do
+    local busy = call(a.machine, "hasWork")
+    if busy == false then
+      a.left = nil
+      wait(0.3)
+      if call(a.machine, "hasWork") == false then return true end
+    elseif busy == nil then
+      unreadable = unreadable + 1
+      if unreadable > 30 then return false, "cannot read the apiary (adapter?)" end
+    else
+      local p, max = call(a.machine, "getWorkProgress") or 0, call(a.machine, "getWorkMaxProgress") or 0
+      a.left = math.max(0, math.ceil((max - p) / 20))
+      if p ~= last then last, since, a.note = p, E.clock, nil end
+      if E.clock - since > 15 then
+        -- Stalled by power, night, rain or missing flowers. It only recovers while switched on.
+        a.note = "cycle is stalled: check power, flowers, climate, day/rain"
+        call(a.machine, "setWorkAllowed", true)
+        wait(6)
+        call(a.machine, "setWorkAllowed", false)
+        since = E.clock
+      end
+    end
+    wait(0.5)
+  end
+end
+
+---------------------------------------------------------------- one robot job at a time
+local function clearInterface(a)
+  call(a.robot.me, "setInterfaceConfiguration", 1)
+  call(a.robot.me, "setInterfaceConfiguration", 2)
+end
+
+local function withRobot(a, job)
+  while E.lock do wait(0.3) end
+  E.lock = a
+  -- hands must be empty first: bees may be left from an interrupted job
+  local r = ask(a.robot, "stash")
+  local ok, err, extra
+  if r.ok then ok, err, extra = job() else ok, err, extra = false, r.bad, "keep" end
+  clearInterface(a)
+  E.lock = nil
+  return ok, err, extra
+end
+
+local function bees(n, d)
+  local t = {}
+  if n then t[1] = n.label end
+  if d then t[#t + 1] = d.size .. " " .. d.label end
+  return table.concat(t, " + ")
+end
+
+-- Brings the bees back to ME. Returns true, or false and the reason.
+local function unload(a)
+  a.state = "UNLOADING"
+  a.found = nil
+  local acceptQueen = false
+  for _ = 1, 5 do
+    local ok, err = finishCycle(a)
+    if not ok then return false, err end
+    local again = false
+    ok, err = withRobot(a, function()
+      local r = ask(a.robot, "pull", { side = a.side })
+      if not r.ok then return false, r.bad end
+      if r.queen and r.queen.kind == "queen" and not acceptQueen then
+        -- Stopped right after mating. One more cycle turns her into princess and drones.
+        r = ask(a.robot, "back", { side = a.side })
+        again = r.ok
+        return r.ok, r.bad
+      end
+      a.found = bees(r.queen, r.drone)
+      if a.loaded and not r.queen then
+        say(("%s: no %s princess inside%s"):format(a.name, a.bee,
+          a.automated and " (died? ignoble princesses do)" or ", no Automation Upgrade?"))
+      end
+      for _, b in ipairs({ r.queen or {}, r.drone or {} }) do
+        if b.species and b.species ~= b.hidden then say("WARNING hybrid bee: " .. b.label) end
+      end
+      if r.queen and r.queen.kind == "queen" and a.paired then E.trusted[a.bee] = true end
+      r = ask(a.robot, "stash")
+      return r.ok, r.bad
+    end)
+    if not ok then return false, err end
+    if not again then
+      if a.found ~= "" then say(a.name .. ": back to ME: " .. a.found) end
+      a.bee, a.item, a.loaded, a.empty, a.note = nil, nil, false, true, nil
+      saveState()
+      return true
+    end
+    call(a.machine, "setWorkAllowed", true)
+    acceptQueen = not waitFor(function() return call(a.machine, "hasWork") end, 5)
+  end
+  return false, "the queen never finishes her cycle"
+end
+
+---------------------------------------------------------------- loading
+local function pure(st, bee)
+  local b = type(st) == "table" and st.individual
+  if type(b) ~= "table" then return nil, "cannot read bee data" end
+  if not b.isAnalyzed then return nil, "not scanned" end
+  local x, y = b.active and b.active.species, b.inactive and b.inactive.species
+  if not x or not y or x.uid ~= y.uid then return nil, "hybrid" end
+  if tostring(b.displayName):lower() ~= bee:lower() then return nil, "other species" end
+  return x.uid
+end
+
+-- How many traits two bees share. Breeding equal bees keeps the line stable.
+local function likeness(a, b)
+  local n = 0
+  for _, half in ipairs({ "active", "inactive" }) do
+    for trait, value in pairs(a[half] or {}) do
+      local other = (b[half] or {})[trait]
+      if type(value) ~= "table" and value == other then n = n + 1 end
+    end
+  end
+  return n
+end
+
+-- Looks at every matching stack in ME through the database and orders the best one.
+local function order(a, slot, stack, bee, mate)
+  for i = 1, 9 do call(E.database, "clear", i) end
+  local _, err = call(E.me, "store", { label = stack.label, name = stack.name }, E.database, 1, 9)
+  if err then return nil, "database: " .. err end
+  local best, bestScore, why
+  for i = 1, 9 do
+    local st = call(E.database, "get", i)
+    if type(st) == "table" then
+      local uid, problem = pure(st, bee)
+      if uid and mate and uid ~= mate.uid then uid, problem = nil, "species differs from the princess" end
+      if uid then
+        local score = mate and likeness(st.individual, mate.bee) or st.individual.isNatural and 1 or 0
+        if not best or score > bestScore then
+          best, bestScore = { entry = i, uid = uid, bee = st.individual }, score
+        end
+      else
+        why = problem
+      end
+    end
+  end
+  if not best then return nil, stack.label .. ": " .. (why or "not found") end
+  local ok, e = call(a.robot.me, "setInterfaceConfiguration", slot, E.database, best.entry, 1)
+  if not ok then return nil, "ME Interface: " .. tostring(e) end
+  return best
+end
+
+-- Returns true, or false, reason, and "keep" when it is not the bee's fault.
+local function loadBee(a)
+  a.state = "LOADING"
+  call(a.machine, "setWorkAllowed", false)
+  return withRobot(a, function()
+    local stock = E.scanBees()
+    if not stock then return false, "ME network offline", "keep" end
+    local have = stock[a.bee:lower()] or {}
+    local queenOk, first, err = false, nil, nil
+    if have.princess and have.drone then
+      first, err = order(a, 1, have.princess, a.bee)
+      if first then
+        if first.bee.isNatural == false then say(a.bee .. ": ignoble princess, she can die out") end
+        first, err = order(a, 2, have.drone, a.bee, first)
+      end
+    elseif have.queen and (E.cfg.use_queens or E.trusted[a.bee]) then
+      queenOk = true
+      first, err = order(a, 1, have.queen, a.bee)
+    elseif have.queen then
+      err = "only a mated queen in ME, her mate is unknown (Setup: use queens)"
+    else
+      err = "no " .. a.bee .. (have.princess and " drone" or " princess") .. " in ME"
+    end
+    if not first then return false, err end
+
+    local r
+    waitFor(function()
+      r = ask(a.robot, "fetch", { bee = a.bee, queenOk = queenOk })
+      return not r.waiting
+    end, 20)
+    clearInterface(a)
+    if r.ok then
+      a.empty = false
+      r = ask(a.robot, "load", { side = a.side, bee = a.bee, queenOk = queenOk })
+      if r.ok then
+        a.loaded, a.paired = true, not queenOk or E.trusted[a.bee]
+        E.trusted[a.bee] = nil
+        saveState()
+        return true
+      end
+    end
+    local reason = r.waiting and "ME Interface gave no bees" or r.bad
+    ask(a.robot, "stash")
+    return false, reason, r.silent and "keep" or nil
+  end)
+end
+
+---------------------------------------------------------------- queue
+local function used(field, value, except)
+  for _, a in ipairs(E.apiaries) do
+    if a ~= except and a[field] == value then return a end
+  end
+end
+E.used = used
+
+local function updateWanted(it)
+  if it.have >= it.target then it.wanted = false
+  elseif it.wanted == nil or it.have < it.target * E.cfg.resume / 100 then it.wanted = true end
+end
+
+local function pick(a)
+  for _, it in ipairs(E.items) do                 -- sorted, emptiest first
+    if it.wanted and it.name ~= a.skip and not used("item", it.name, a) then
+      for _, bee in ipairs(it.bees) do
+        if not used("bee", bee, a) and (E.blocked[bee] or 0) <= E.clock then return it, bee end
+      end
+    end
+  end
+end
+
+local function sortQueue()
+  table.sort(E.items, function(x, y)
+    if (x.wanted or false) ~= (y.wanted or false) then return x.wanted or false end
+    local rx, ry = (x.have or 0) / x.target, (y.have or 0) / y.target
+    if rx ~= ry then return rx < ry end
+    return x.name < y.name
+  end)
+end
+
+---------------------------------------------------------------- one apiary
+-- Watches a working apiary. Returns "done", "rotate" or "stopped".
+local function work(a)
+  a.state = "WORKING"
+  local started, changed, lastHave, idle, lastP, moved = E.clock, E.clock, nil, nil, nil, E.clock
+  while true do
+    wait(1)
+    local it = E.byName[a.item]
+    if not it then
+      say(a.name .. ": " .. a.item .. " was removed from the list")
+      return "done"
+    end
+    local mine = false
+    for _, bee in ipairs(it.bees) do mine = mine or bee == a.bee end
+    if not mine or it.wanted == false then
+      if mine then say(("%s: %s reached (%d)"):format(a.name, a.item, it.have or 0)) end
+      return "done"
+    end
+    if not E.meOk then
+      call(a.machine, "setWorkAllowed", false)
+      a.note = "ME network offline, apiary switched off"
+      while not E.meOk do wait(1) end
+      call(a.machine, "setWorkAllowed", true)
+      a.note, idle, moved = nil, nil, E.clock
+    end
+
+    local p = call(a.machine, "getWorkProgress")
+    if call(a.machine, "hasWork") then
+      idle = nil
+      if p ~= lastP then lastP, moved, a.note = p, E.clock, nil end
+      if E.clock - moved > 20 then a.note = "stalled: check power, flowers, climate, day/rain" end
+    else
+      idle = idle or E.clock
+      if E.clock - idle > 12 then return "stopped" end
+    end
+
+    if it.have ~= lastHave then lastHave, changed = it.have, E.clock end
+    if E.cfg.warn_minutes > 0 and E.clock - changed > E.cfg.warn_minutes * 60 then
+      say(("%s: no new %s for %d min, check combs and name"):format(a.name, a.item, E.cfg.warn_minutes))
+      changed = E.clock
+      a.skip = a.item
+      if pick(a) then return "rotate" end
+      a.skip = nil
+    end
+    if E.cfg.rotate_minutes > 0 and E.clock - started > E.cfg.rotate_minutes * 60 then
+      a.skip = a.item
+      if pick(a) then return "rotate" end
+      a.skip = nil
+    end
+  end
+end
+
+local function apiaryLoop(a)
+  while not E.ready do wait(0.5) end
+  -- After a restart keep the bee that is already working, if it is still needed.
+  local before = a.before
+  a.before = nil
+  local it = before and E.byName[before.item]
+  if it and it.wanted and not used("item", before.item, a) and not used("bee", before.bee, a)
+     and call(a.machine, "hasWork") and call(a.machine, "isWorkAllowed") then
+    a.bee, a.item, a.loaded, a.paired = before.bee, before.item, true, before.paired
+    say(a.name .. ": still working, " .. a.bee)
+  end
+
+  while true do
+    local result = a.loaded and work(a)
+    local bee = a.bee
+    if not a.empty then
+      local ok, err = unload(a)
+      while not ok do
+        a.state, a.note = "PROBLEM", err
+        say(a.name .. ": " .. tostring(err))
+        wait(20)
+        ok, err = unload(a)
+      end
+    end
+    if result == "stopped" and a.found ~= "" then
+      say(("%s: %s does not work here: flowers, climate, power, full output?"):format(a.name, bee))
+      E.blocked[bee] = E.clock + 600
+    end
+
+    local nextItem, nextBee = pick(a)
+    if not nextItem then
+      a.skip = nil
+      nextItem, nextBee = pick(a)
+    end
+    a.skip = nil
+    if not nextItem then
+      a.state = "IDLE"
+      repeat
+        wait(1)
+        nextItem, nextBee = pick(a)
+      until nextItem
+    end
+    a.item, a.bee = nextItem.name, nextBee          -- reserved before anything can yield
+    say(("%s: loading %s for %s"):format(a.name, a.bee, a.item))
+    local ok, err, keep = loadBee(a)
+    if ok then
+      call(a.machine, "setWorkAllowed", true)
+      say(a.name .. ": " .. a.bee .. " is in")
+    else
+      say(a.name .. ": " .. tostring(err))
+      if not keep then E.blocked[a.bee] = E.clock + 300 end
+      a.state, a.note = "PROBLEM", err
+      a.bee, a.item, a.loaded = nil, nil, false
+      wait(keep and 20 or 2)
+      a.note = nil
+    end
+  end
+end
+
+---------------------------------------------------------------- finding the hardware
+function E.list(ctype)
+  local found = {}
+  for addr in component.list(ctype, true) do found[#found + 1] = addr end
+  table.sort(found)
+  return found
+end
+
+local function findOne(ctype, prefix, what, problems)
+  local fits = {}
+  for _, addr in ipairs(E.list(ctype)) do
+    if addr:sub(1, #prefix) == prefix then fits[#fits + 1] = addr end
+  end
+  if #fits == 1 then return fits[1] end
+  problems[#problems + 1] = #fits == 0 and ("No " .. what .. " found")
+    or (#fits .. " of " .. what .. ": choose one in Setup")
+end
+
+local function coordinates(addr)
+  local x, y, z = call(addr, "getCoordinates")
+  if type(x) == "table" then
+    return x[1] or x.x, x[2] or x.y, x[3] or x.z
+  end
+  return x, y, z
+end
+
+local function key(x, y, z) return ("%d,%d,%d"):format(x, y, z) end
+
+-- The robot knows on which sides it has apiaries, the machines know their coordinates.
+-- The robot stands where both agree.
+local function locate(robot, machines, fixed)
+  if fixed and fixed.x then return { fixed } end
+  local spots, seen = {}, {}
+  local first = robot.sides[1]
+  for _, m in ipairs(machines) do
+    local o = OFFSET[first.side]
+    local x, y, z = m.x - o[1], m.y - o[2], m.z - o[3]
+    local all = true
+    for _, s in ipairs(robot.sides) do
+      local d = OFFSET[s.side]
+      all = all and machines[key(x + d[1], y + d[2], z + d[3])] ~= nil
+    end
+    if all and not seen[key(x, y, z)] then
+      seen[key(x, y, z)] = true
+      spots[#spots + 1] = { x = x, y = y, z = z }
+    end
+  end
+  return spots
+end
+
+local function connect()
+  local problems = {}
+  E.modem = nil
+  for _, addr in ipairs(E.list("modem")) do
+    if not E.modem or call(addr, "isWireless") then E.modem = addr end
+  end
+  if not E.modem then problems[1] = "No wireless network card in this computer" end
+  E.me = findOne("me_interface", E.cfg.me, "ME Interface", problems)
+  E.database = findOne("database", E.cfg.database, "Database Upgrade", problems)
+
+  local machines = {}
+  local all, named = E.list("gt_machine"), {}
+  for _, addr in ipairs(all) do
+    if tostring((call(addr, "getName"))):lower():gsub("%s", ""):find("industrialapiary") then
+      named[#named + 1] = addr
+    end
+  end
+  for _, addr in ipairs(#named > 0 and named or all) do
+    local x, y, z = coordinates(addr)
+    if x then
+      local m = { address = addr, x = x, y = y, z = z }
+      machines[#machines + 1], machines[key(x, y, z)] = m, m
+    end
+  end
+  if #machines == 0 then problems[#problems + 1] = "No Industrial Apiary found (adapter touching it?)" end
+  if #problems > 0 then return problems end
+
+  -- everyone who answers within 3 seconds
+  call(E.modem, "open", PORT)
+  call(E.modem, "setStrength", 400)
+  local id = newId()
+  call(E.modem, "broadcast", PORT, "bees?", id, "info", "{}")
+  wait(3)
+  local robots = {}
+  for from, r in pairs(replies[id] or {}) do
+    r.address = from
+    robots[#robots + 1] = r
+  end
+  replies = {}
+  table.sort(robots, function(a, b) return a.address < b.address end)
+  E.robots = robots
+  if #robots == 0 then return { "No robot answers (bees script running, card, charged?)" } end
+
+  local apiaries, taken = {}, {}
+  for _, r in ipairs(robots) do
+    local short = r.address:sub(1, 4)
+    if not r.sides or #r.sides == 0 then
+      problems[#problems + 1] = "Robot " .. short .. " touches no apiary"
+    elseif not r.interface then
+      problems[#problems + 1] = "Robot " .. short .. " needs an ME Interface below, above or in front"
+    else
+      local fixed
+      for prefix, p in pairs(E.cfg.robots) do
+        if r.address:sub(1, #prefix) == prefix then fixed = p end
+      end
+      r.me = fixed and fixed.me and findOne("me_interface", fixed.me, "ME Interface", problems) or E.me
+      local spots = locate(r, machines, fixed)
+      if #spots ~= 1 then
+        problems[#problems + 1] = "Robot " .. short .. (#spots == 0
+          and ": put an adapter on every apiary it touches"
+          or ": position unclear, add its coordinates to settings.cfg (README)")
+      else
+        for _, s in ipairs(r.sides) do
+          local o = OFFSET[s.side]
+          local m = machines[key(spots[1].x + o[1], spots[1].y + o[2], spots[1].z + o[3])]
+          if not m then
+            problems[#problems + 1] = "Robot " .. short .. ": no adapter on its " .. SIDE_NAMES[s.side] .. " apiary"
+          elseif taken[m] then
+            problems[#problems + 1] = "Two robots claim the same apiary, check settings.cfg"
+          else
+            taken[m] = true
+            local a = { machine = m.address, side = s.side, robot = r, state = "WAITING", automated = false }
+            for _, damage in ipairs(s.upgrades or {}) do
+              if damage == AUTOMATION then a.automated = true end
+            end
+            a.name = (#robots > 1 and short .. " " or "") .. SIDE_NAMES[s.side]
+            apiaries[#apiaries + 1] = a
+          end
+        end
+      end
+    end
+  end
+  if #problems > 0 then return problems end
+
+  local h = io.open(DIR .. "state", "r")
+  local saved = h and serial.unserialize(h:read("*a")) or {}
+  if h then h:close() end
+  E.trusted = saved.trusted or {}
+  for _, a in ipairs(apiaries) do
+    a.before = (saved.inside or {})[a.machine]
+    if not a.automated then say(a.name .. ": no Automation Upgrade, bees are reloaded every cycle") end
+    a.co = coroutine.create(function() apiaryLoop(a) end)
+  end
+  E.apiaries = apiaries
+  say(("Ready: %d apiaries, %d robots"):format(#apiaries, #robots))
+end
+
+---------------------------------------------------------------- start, stop, timer
+function E.load()
+  fs.makeDirectory(DIR)
+  E.errors, E.apiaries, E.ready, E.lock, E.blocked = {}, {}, false, nil, {}
+  E.status, E.byName = "Looking for robot and apiaries...", {}
+  local bee, target, cfg = readTable("bees.cfg"), readTable("targets.cfg"), readTable("settings.cfg")
+  E.broken = not (bee and target and cfg)
+  if E.broken then return end
+  E.bees, E.targets, E.cfg = bee, target, cfg
+  for k, v in pairs(DEFAULTS) do
+    if type(cfg[k]) ~= type(v) then cfg[k] = type(v) == "table" and {} or v end
+  end
+  buildItems()
+  E.setup = coroutine.create(function()
+    while true do
+      local problems = connect()
+      E.errors = problems or {}
+      if not problems then return end
+      wait(8)
+    end
+  end)
+end
+
+local lastTime, nextScan, scanned = computer.uptime(), 0, 0
+
+local function scan()
+  if not E.me or E.clock < nextScan or #E.items == 0 then return end
+  nextScan = E.clock + math.max(0.5, 5 / #E.items)
+  if E.scanAt == 0 then scanned = 0 end           -- the list was changed
+  E.scanAt = E.scanAt + 1
+  if E.scanAt > #E.items then
+    if scanned >= #E.items then E.ready = true end
+    E.scanAt, scanned = 1, 0
+    sortQueue()
+  end
+  local it = E.items[E.scanAt]
+  local have = count(it)
+  E.meOk = have ~= nil and (call(E.me, "getStoredPower") or 0) > 0
+  if E.meOk then
+    scanned = scanned + 1
+    it.have = have
+    updateWanted(it)
+  end
+end
+
+function E.step()
+  local now = computer.uptime()
+  E.clock = E.clock + math.min(now - lastTime, 1)
+  lastTime = now
+  if E.paused or E.broken then return end
+  if E.setup then
+    local ok, err = coroutine.resume(E.setup)
+    if not ok then
+      E.errors = { "Setup error: " .. tostring(err) }
+      E.setup = nil
+    elseif coroutine.status(E.setup) == "dead" then
+      E.setup = nil
+    end
+    return
+  end
+  scan()
+  for _, a in ipairs(E.apiaries) do
+    local ok, err = coroutine.resume(a.co)
+    if not ok then
+      say(a.name .. " error: " .. tostring(err))
+      a.state, a.note = "PROBLEM", tostring(err)
+      if E.lock == a then E.lock = nil end
+      a.empty = false                               -- unknown, so look again
+      a.co = coroutine.create(function()
+        a.loaded = false
+        wait(20)
+        apiaryLoop(a)
+      end)
+    end
+  end
+end
+
+function E.pause(on)
+  E.paused = on
+  for _, a in ipairs(E.apiaries) do
+    if a.state == "WORKING" then call(a.machine, "setWorkAllowed", not on) end
+  end
+  say(on and "Paused, apiaries stop after this cycle" or "Running")
+end
+
+function E.start()
+  if E.timer then return end
+  event.listen("modem_message", onMessage)
+  E.timer = event.timer(0.1, function() E.step() end, math.huge)
+end
+
+function E.stop()
+  if E.timer then event.cancel(E.timer) end
+  event.ignore("modem_message", onMessage)
+  E.timer = nil
+end
+
+return E
