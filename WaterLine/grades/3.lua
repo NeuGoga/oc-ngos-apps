@@ -34,7 +34,7 @@ local G = {
 }
 
 function G.sensor(s, low, value)
-  if low:find("consumed this cycle", 1, true) then s.consumed = tonumber((value:gsub("%D", "")), 10) end
+  if low:find("consumed this cycle", 1, true) or low:find("flocculation consumed", 1, true) then s.consumed = tonumber((value:gsub("%D", "")), 10) end
 end
 
 function G.setup(K, u)
@@ -102,6 +102,10 @@ local function settle(K, u, c)
         return true
       end
       c.stuck = "Cannot read the machine's sensor text"
+      if not u.told then               -- put it in the log, so it can be reported
+        u.told = true
+        for _, l in ipairs(s and s.lines or { "(no text)" }) do K.say(u, "sensor: " .. tostring(l)) end
+      end
     elseif K.E.clock - since > 8 then
       c.stuck = "The input hatch does not empty: is there another fluid in it?"
     end

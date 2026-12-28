@@ -1,20 +1,20 @@
 {
-  version = "0.9.1",
+  version = "0.9.2",
   files = {
     ["app.lua"] = {
       url = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/WaterLine/app.lua",
       path = "WaterLine/app.lua",
-      sha256 = "578e1bb561dc2f8dd6f5dc337f32e1c0085fbda3c346b4308bb9a5cdbd3fde83"
+      sha256 = "f2aca41e183269639abdb770aed048c04d447a0efa3c7e4c7c9855eec026cb51"
     },
     ["engine.lua"] = {
       url = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/WaterLine/engine.lua",
       path = "WaterLine/engine.lua",
-      sha256 = "2318fcc62d08154f24607b447ba76b806f961ce518729532c86d6abbf644fc44"
+      sha256 = "bad0188681b686601c536c3c31de73a328ff22c353659db43497d14cc409d263"
     },
     ["grades/3.lua"] = {
       url = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/WaterLine/grades/3.lua",
       path = "WaterLine/grades/3.lua",
-      sha256 = "eec6dbe15d920f43e57873b267715471f01a4882db06e3b6b5acb2fc0f540997"
+      sha256 = "91482946b7609b3fd2cf807ea3ac02bb479d967134fa0ff5d2eb3cc9f857557d"
     }
   }
 }

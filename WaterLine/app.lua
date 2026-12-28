@@ -150,6 +150,7 @@ function gradePage(u)
     title(("Grade %d - %s"):format(u.grade, u.name))
     line(2, "")
     local x = button(2, 2, "Back", function() open(overview) end)
+    if u.cfg.on then x = button(x, 2, E.paused and "Start" or "Pause", function() E.pause(not E.paused) end) end
     x = button(x, 2, u.cfg.on and "Switch off" or "Switch on", function() E.switch(u) end)
     x = button(x, 2, "Setup", function() open(setupPage(u)) end)
     button(x, 2, "Help", function() open(helpPage(u)) end)

@@ -12,7 +12,7 @@ The file returns a table. `K` is the core's tool box, `u` the unit (`u.cfg`, `u.
 | `devices` | | list of `{ key, name, ctype }`; the address is then in `u.dev[key]` |
 | `sides` | | list of `{ key, device, name }`; the side number is in `u.cfg[key]`, -1 = not chosen |
 | `setup(K, u)` | | find sides, report with `K.missing(u, text)` |
-| `sensor(s, low, value)` | | read one extra line of scanner text into `s`; chance is read by the core |
+| `sensor(s, low, value)` | | read one extra line of scanner text into `s`; chance is read by the core. Match both forms: the sentence and the key (GTNH 2.9.3), see `K.sensor` |
 | `bars(K, u, c)` | | list of `{ name, part 0..1, text, color }` for the cycle on screen |
 | `stocks(K, u)` | | list of `{ name, litres, goal, isLow }` |
 | `result(K, u, c)` | | short text for the list of last cycles |

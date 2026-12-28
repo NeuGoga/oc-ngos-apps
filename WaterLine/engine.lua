@@ -165,6 +165,9 @@ end
 
 ---------------------------------------------------------------- reading
 -- The scanner text of a machine: chance and link for all grades, the rest by grade.
+-- Depending on the GTNH version a line is a sentence, "Success chance: 10%", or a raw
+-- key with its values, "GT5U.infodata.purification_unit_base.success_chance\\\\10%".
+-- `low` is then the key with spaces instead of _ and ., `value` the last value.
 function K.sensor(u)
   local lines = call(u.machine, "getSensorInformation")
   if type(lines) ~= "table" then return nil end
@@ -172,6 +175,10 @@ function K.sensor(u)
   for _, raw in ipairs(lines) do
     local l = tostring(raw):gsub("\194\167.", "")
     local low, value = l:lower(), l:match(".*:%s*(.-)%s*$") or ""
+    if low:find("^gt5u%.") then
+      local key, rest = l:match("^([^\\]+)\\*(.*)$")
+      low, value = key:lower():gsub("[_%.]", " "), rest:match("([^\\]*)$")
+    end
     if low:find("success chance", 1, true) then
       s.chance = tonumber(((value:match("^[%d%.,]+") or ""):gsub(",", ".")))
     elseif low:find("not linked", 1, true) then
@@ -180,15 +187,27 @@ function K.sensor(u)
       u.mod.sensor(s, low, value)
     end
   end
+  s.lines = lines
   return s
 end
 
 local function readNetwork()
   if not E.me then E.meOk = false return end
-  local list = call(E.me, "getFluidsInNetwork")
-  E.meOk = type(list) == "table" and (call(E.me, "getStoredPower") or 0) > 0
-  if not E.meOk then return end
-  E.fluids, E.readAt = list, E.clock
+  E.readAt = E.clock
+  local list, err = call(E.me, "getFluidsInNetwork")
+  -- Stored power may be 0 for a moment in a healthy network, so it only decides
+  -- when no fluid is seen at all (a network without power shows nothing).
+  local good = type(list) == "table" and (next(list) ~= nil and list[1] ~= nil
+    or (call(E.me, "getStoredPower") or 0) > 0)
+  if not good then                       -- one bad reading is no outage: keep the last numbers a while
+    if E.meOk and E.clock - E.goodAt > 20 then
+      E.meOk = false
+      say(nil, "ME network offline: " .. (type(list) ~= "table" and tostring(err or "no answer") or "no power"))
+    end
+    return
+  end
+  if E.meOk == false and E.goodAt then say(nil, "ME network is back") end
+  E.meOk, E.goodAt, E.fluids = true, E.clock, list
   for g = 1, 8 do E.water[g] = K.inME("grade" .. g) end
 end
 
@@ -255,6 +274,8 @@ local function decide(u)
   if not u.machine then K.show(u, "NO MACHINE", u.errors[1]) return end
   local c, have, want, why, state = u.cfg, E.water[u.grade], true, "", "WAITING"
   local before = E.water[u.grade - 1]
+  local ok, reason, bad
+  if #u.errors == 0 then ok, reason, bad = u.mod.supplied(K, u) end   -- also keeps the stock on screen fresh
   if #u.errors > 0 then want, why, state = false, "Something is missing: " .. u.errors[1], "SETUP"
   elseif not c.on then want, why, state = false, "This grade is switched off", "OFF"
   elseif E.paused then want, why, state = false, "Press Start", "PAUSED"
@@ -270,10 +291,7 @@ local function decide(u)
     if want and c.leave > 0 and before and before <= c.leave then
       want, why = false, "Keeping the last grade " .. (u.grade - 1) .. " water for other machines"
     end
-    if want then
-      local ok, reason, bad = u.mod.supplied(K, u)
-      if not ok then want, why, state = false, reason, bad and "PROBLEM" or "WAITING" end
-    end
+    if want and not ok then want, why, state = false, reason, bad and "PROBLEM" or "WAITING" end
   end
   if u.want ~= want or E.clock >= (u.askAgain or 0) then       -- somebody may have used the soft mallet
     u.askAgain = E.clock + 10
@@ -298,12 +316,14 @@ end
 
 ---------------------------------------------------------------- loading
 local function loadCommon()
+  local before = E.me
   E.me = nil
   local nets = E.networks()
   for _, addr in ipairs(nets) do if addr == E.cfg.me then E.me = addr end end
   E.meLost = E.cfg.me ~= "" and not E.me
   if E.cfg.me == "" then E.me = nets[1] end
   E.plant = E.machines("purificationplant")[1]
+  if E.me ~= before then E.meOk, E.goodAt = nil, nil end
   readNetwork()
 end
 
