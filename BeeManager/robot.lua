@@ -1,16 +1,17 @@
--- Bee robot. It stands still between the apiaries and a chest (or an ME Interface) and is the
+-- Bee robot. Its home is next to a chest (or an ME Interface); from there it walks straight
+-- ahead along the apiaries, never turning, and comes back after every job. It is the
 -- only part of the system that can touch bees: GregTech lets nothing else take them
 -- out of an Industrial Apiary. It obeys the BeeManager app over the wireless card.
 --
--- It refuses any pair that is not one princess and one drone of the same pure,
--- scanned species, no matter what the computer asks for.
+-- It refuses any pair that is not one princess and one drone with the name the computer
+-- asked for. Young bees are unscanned, so the name decides; a scanned hybrid is refused.
 local component = require("component")
 local computer  = require("computer")
 local event     = require("event")
 local serial    = require("serialization")
 
 local PORT = 4477
-local QUEEN, DRONE, OLD_QUEEN, OLD_DRONE = 1, 2, 3, 4      -- robot slots
+local QUEEN, DRONE, OLD_QUEEN, OLD_DRONE, EXTRA = 1, 2, 3, 4, 5      -- robot slots
 
 local function part(name)
   if not component.isAvailable(name) then error("this robot has no " .. name, 0) end
@@ -50,22 +51,26 @@ local function findInterface()
   end
 end
 
+-- Extra drones go into a trash can (Extra Utilities) below, above or in front.
+local function findTrash()
+  for _, side in ipairs({ 0, 1, 3 }) do
+    if tostring((inv.getInventoryName(side))):lower():find("trash") then return side end
+  end
+end
+
 -- The bee chest may be in the same places. Machines are no chests, a charger has one slot.
 local function findChest()
   for _, side in ipairs({ 0, 1, 3 }) do
     local size = inv.getInventorySize(side)
     if type(size) == "number" and size >= 9 then
       local name = tostring((inv.getInventoryName(side))):lower()
-      if not name:find("interface") and not name:find("blockmachines") then return side, size end
+      if not name:find("interface") and not name:find("blockmachines") and not name:find("trash") then return side, size end
     end
   end
 end
 
-local function isPure(b, bee)
-  if not b.scanned then return false, "not scanned" end
-  if not b.species or b.species ~= b.hidden then return false, "hybrid" end
-  if tostring(b.name):lower() ~= bee:lower() then return false, "other species" end
-  return true
+local function isNamed(b, bee)
+  return tostring(b.label):lower():match("^(.*)%s+%S+$") == bee:lower() or tostring(b.name):lower() == bee:lower()
 end
 
 -- How many traits two bees share. Breeding equal bees keeps the line stable.
@@ -88,11 +93,8 @@ local function whyNot(bee, queenOk)
     local b = all[i]
     if b then
       if b.size ~= 1 then return "more than one " .. b.label end
-      if not b.scanned then return b.label .. " is not scanned" end
-      if not b.species or b.species ~= b.hidden then return b.label .. " is a hybrid" end
-      if tostring(b.name):lower() ~= bee:lower() then
-        return b.label .. " is " .. tostring(b.name) .. ", not " .. bee
-      end
+      if b.species ~= b.hidden then return b.label .. " is a hybrid" end
+      if not isNamed(b, bee) then return b.label .. " is not " .. bee end
     end
   end
   if q.kind == "queen" then
@@ -101,7 +103,7 @@ local function whyNot(bee, queenOk)
   elseif q.kind == "princess" then
     if not d then return "no drone in the robot" end
     if d.kind ~= "drone" then return d.label .. " is not a drone" end
-    if d.species ~= q.species then return "princess and drone are different species" end
+    if d.species and q.species and d.species ~= q.species then return "princess and drone are different species" end
   else
     return q.label .. " is not a princess"
   end
@@ -113,26 +115,91 @@ local function swap(method, side, slot)
   if not keeper[method](side) then error("no apiary on side " .. side, 0) end
 end
 
+---------------------------------------------------------------- walking
+local FRONT, BACK = 3, 2
+local place                                      -- steps from home, nil = not known yet
+
+-- One step. A player or animal in the way gets some seconds to leave.
+local function step(direction)
+  local why
+  for _ = 1, 12 do
+    local ok
+    ok, why = bot.move(direction)
+    if ok then return true end
+    if why ~= "entity" then break end
+    os.sleep(0.5)
+  end
+  return false, why
+end
+
+local function home()
+  if place == nil and (findChest() or findInterface()) then place = 0 end
+  local steps = 0
+  while place ~= 0 do
+    local ok, why = step(BACK)
+    if not ok then error("way home is blocked: " .. tostring(why), 0) end
+    steps = steps + 1
+    if place then place = place - 1
+    elseif findChest() or findInterface() then place = 0
+    elseif steps > 64 then error("cannot find my chest", 0) end
+  end
+end
+
+local function go(to)
+  to = to or 0
+  if place == nil then home() end
+  while place ~= to do
+    local ahead = place < to
+    local ok, why = step(ahead and FRONT or BACK)
+    if not ok then error("way is blocked at step " .. place .. ": " .. tostring(why), 0) end
+    place = place + (ahead and 1 or -1)
+  end
+end
+
 local commands = {}
 
-function commands.info()
+function commands.info() return { version = 2 } end
+
+-- Walks ahead as long as every step touches an apiary and lists them all.
+local AUTOMATION = 32215                         -- damage value of the Automation Upgrade
+function commands.survey()
   local sides = {}
-  for side = 0, 5 do
-    local _, problem = keeper.canWork(side)
-    if not problem then
-      local upgrades = {}
-      for i = 1, 4 do
-        local ok, u = pcall(keeper.getIndustrialUpgrade, side, i)
-        if ok and type(u) == "table" then upgrades[#upgrades + 1] = u.damage end
+  local function look()
+    local any = false
+    for side = 0, 5 do
+      local _, problem = keeper.canWork(side)
+      if not problem then
+        any = true
+        local auto = false
+        for i = 1, 4 do
+          local ok, u = pcall(keeper.getIndustrialUpgrade, side, i)
+          if ok and type(u) == "table" and u.damage == AUTOMATION then auto = true break end
+        end
+        sides[#sides + 1] = { side = side, pos = place, auto = auto }
       end
-      sides[#sides + 1] = { side = side, upgrades = upgrades }
     end
+    return any
   end
-  return { sides = sides, interface = findInterface(), chest = findChest() }
+  home()
+  look()
+  while place < 60 and #sides < 120 do
+    local ok, why = step(FRONT)
+    if not ok then
+      -- only a block is the end of the tunnel; an animal or an empty battery would hide apiaries
+      if why == "entity" then error("something stands in my way", 0) end
+      if why == "not enough energy" then error("battery is empty, check the charger", 0) end
+      break
+    end
+    place = place + 1
+    if not look() then break end
+  end
+  home()
+  return { ok = true, sides = sides, interface = findInterface(), chest = findChest(), trash = findTrash() }
 end
 
 -- Which bees are in the chest, as short lines "Species|kinds": Forest|pd
 function commands.stock()
+  home()
   local side, size = findChest()
   if not side then return { bad = "no chest next to the robot" } end
   local kinds, lines, length = {}, {}, 0
@@ -153,18 +220,12 @@ function commands.stock()
 end
 
 -- Take the best pure pair out of the chest: princess to slot 1, drone to slot 2.
-function commands.take(a)
-  local side, size = findChest()
-  if not side then return { bad = "no chest next to the robot" } end
-  if describe(QUEEN) or describe(DRONE) then return { bad = "robot hands are full" } end
-  local best, queen, drones, why, unknown = nil, nil, {}, {}, false
+local function take(a, side, size)
+  local best, queen, drones, why = nil, nil, {}, {}
   for slot = 1, size do
     local b = read(inv.getStackInSlot(side, slot))
-    -- an unscanned bee has no name, but its label tells the species
-    if b and b.kind ~= "other" and (tostring(b.name):lower() == a.bee:lower()
-       or tostring(b.label):lower():match("^(.*)%s+%S+$") == a.bee:lower()) then
-      local ok, problem = isPure(b, a.bee)
-      if not ok then why[b.kind] = b.label .. ": " .. problem
+    if b and b.kind ~= "other" and isNamed(b, a.bee) then
+      if b.species ~= b.hidden then why[b.kind] = b.label .. ": hybrid"
       elseif b.kind == "drone" then drones[#drones + 1] = slot
       elseif b.kind == "queen" then queen = queen or { slot = slot }
       elseif not best or b.natural and not best.natural then
@@ -176,10 +237,10 @@ function commands.take(a)
   if best then
     for _, slot in ipairs(drones) do
       local b = read(inv.getStackInSlot(side, slot))
-      if b and b.species ~= best.species then
+      if b and b.species and best.species and b.species ~= best.species then
         why.drone = b.label .. ": species differs from the princess"
       elseif b then
-        local s = likeness(b.bee, best.bee)
+        local s = likeness(b.bee or {}, best.bee or {})
         if not drone or s > score then drone, score = slot, s end
       end
     end
@@ -203,8 +264,17 @@ function commands.take(a)
   return { ok = not problem, bad = problem, queen = mated, ignoble = best and best.natural == false }
 end
 
+function commands.take(a)
+  home()
+  local side, size = findChest()
+  if not side then return { bad = "no chest next to the robot" } end
+  if describe(QUEEN) or describe(DRONE) then return { bad = "robot hands are full" } end
+  return take(a, side, size)
+end
+
 -- Take the bees the ME Interface has ready: princess in its slot 1, drone in slot 2.
 function commands.fetch(a)
+  home()
   local side = findInterface() or error("no ME Interface next to the robot", 0)
   for i = 1, a.queenOk and 1 or 2 do
     if not describe(i) then
@@ -221,6 +291,7 @@ function commands.load(a)
   local why = whyNot(a.bee, a.queenOk)
   if why then return { bad = why } end
   if describe(OLD_QUEEN) or describe(OLD_DRONE) then return { bad = "robot hands are full" } end
+  go(a.pos)
   -- Take out whatever is inside first: an old drone must never meet the new princess.
   swap("swapQueen", a.side, OLD_QUEEN)
   swap("swapDrone", a.side, OLD_DRONE)
@@ -228,11 +299,13 @@ function commands.load(a)
   swap("swapDrone", a.side, DRONE)
   swap("swapQueen", a.side, QUEEN)
   if describe(QUEEN) or describe(DRONE) then return { bad = "apiary did not take the bees" } end
+  pcall(home)                                    -- the bees are in, a blocked way home is no failure
   return { ok = true }
 end
 
 function commands.pull(a)
   if describe(OLD_QUEEN) or describe(OLD_DRONE) then return { bad = "robot hands are full" } end
+  go(a.pos)
   swap("swapQueen", a.side, OLD_QUEEN)
   swap("swapDrone", a.side, OLD_DRONE)
   return { ok = true, queen = describe(OLD_QUEEN), drone = describe(OLD_DRONE) }
@@ -240,25 +313,69 @@ end
 
 -- Put back exactly what pull took.
 function commands.back(a)
+  go(a.pos)
   swap("swapDrone", a.side, OLD_DRONE)
   swap("swapQueen", a.side, OLD_QUEEN)
+  pcall(home)
   return { ok = true }
 end
 
 -- Everything in the robot goes to the chest, or without one to the ME network.
-function commands.stash()
-  local chest = findChest()
+-- Of each species the chest keeps a.keep drones, the rest is trash.
+function commands.stash(a)
+  home()
+  local chest, size = findChest()
   local side, left = chest or findInterface(), 0
+  local notes = {}
   for slot = 1, bot.inventorySize() do
     if bot.count(slot) > 0 then
       if not side then return { bad = "no chest or ME Interface next to the robot" } end
+      local b = describe(slot)
+      if b and b.species ~= b.hidden then notes[#notes + 1] = "WARNING hybrid bee: " .. b.label end
+      if b and b.kind == "drone" and b.species == b.hidden and chest and a.keep then
+        local trash = findTrash()
+        if trash then
+          local room = a.keep
+          for i = 1, size do
+            local c = read(inv.getStackInSlot(chest, i))
+            if c and c.kind == "drone" and c.label == b.label and c.species == c.hidden then room = room - c.size end
+          end
+          local extra = math.min(b.size, b.size - room)
+          if extra > 0 then
+            bot.select(slot)
+            bot.drop(trash, extra)
+            notes[#notes + 1] = ("%d extra %s to the trash"):format(b.size - bot.count(slot), b.label)
+          end
+        end
+      end
       bot.select(slot)
-      bot.drop(side, 64)
+      if bot.count(slot) > 0 then bot.drop(side, 64) end
       left = left + bot.count(slot)
     end
   end
-  if left > 0 then return { bad = (chest and "the chest" or "ME network") .. " does not take the bees back (full?)" } end
-  return { ok = true }
+  if left > 0 then return { bad = (chest and "the chest" or "ME network") .. " does not take the bees back (full?)", notes = notes } end
+  return { ok = true, notes = notes }
+end
+
+-- While an apiary works its drone slot only collects. Leave one drone, the rest is trash.
+function commands.trim(a)
+  home()
+  if not findTrash() then return { bad = "no trash can next to the robot" } end
+  if describe(OLD_DRONE) or describe(EXTRA) then return { bad = "robot hands are full" } end
+  go(a.pos)
+  swap("swapDrone", a.side, OLD_DRONE)
+  local count = bot.count(OLD_DRONE)
+  if count == 0 then return { ok = true, count = 0 } end
+  if count > 1 then
+    bot.select(OLD_DRONE)
+    bot.transferTo(EXTRA, count - 1)
+  end
+  swap("swapDrone", a.side, OLD_DRONE)
+  if pcall(home) and count > 1 then
+    bot.select(EXTRA)
+    bot.drop(findTrash(), 64)
+  end
+  return { ok = true, count = count }
 end
 
 ---------------------------------------------------------------- listening

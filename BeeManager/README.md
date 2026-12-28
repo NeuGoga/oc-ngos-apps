@@ -6,7 +6,7 @@ amounts you want by moving bees in and out of Industrial Apiaries.
 ## Why a robot is needed
 
 GregTech never lets pipes, conveyors or transposers take bees out of an Industrial Apiary.
-Only a robot with OpenComputers' **Beekeeper Upgrade** can. It never moves: it stands in the middle.
+Only a robot with OpenComputers' **Beekeeper Upgrade** can. It stands in the middle, or walks along many apiaries (below).
 
 ```
  seen from above           seen from the side
@@ -16,7 +16,37 @@ Only a robot with OpenComputers' **Beekeeper Upgrade** can. It never moves: it s
         [apiary]               [ME Interface]
 ```
 
-One robot serves up to 4 apiaries, fewer is fine.
+Standing still, one robot serves up to 4 apiaries, fewer is fine.
+
+## Many apiaries: let the robot walk
+
+Put the apiaries in two rows with a free lane one block wide between them. The robot walks along the
+lane and reaches one apiary on its left and one on its right with every step.
+
+```
+ seen from above
+
+            [apiary][apiary][apiary][apiary]
+ [charger][ROBOT] ----->  free lane
+            [apiary][apiary][apiary][apiary]
+
+ below the robot: chest     above the robot: trash can
+```
+
+The first apiaries stand one step ahead of the robot or right beside it, both work. Apiaries above and
+below the lane are found as well.
+
+- The robot looks into the lane. It never turns, and it returns to chest and charger after every job.
+- Every step must touch at least one apiary: at the first step without one it turns back. At most 60 steps
+  and 120 apiaries.
+- Keep the lane empty, and put no chest or ME Interface directly above or below it: the robot knows its home by them.
+- Every apiary still needs an adapter, and every adapter side with a machine counts as a component. Look at
+  the limit of your CPU; a server with Component Buses allows more.
+- If both ends of the lane look the same the app cannot tell where the robot looks. Then press
+  Setup > Robot looks until it shows the right direction (F3 shows where you look). A wrong direction mixes
+  up the apiaries, so check it first.
+- The robot does one job at a time. Many apiaries are fine for bees that work long, not for constant swaps.
+- The whole lane must stay chunk-loaded.
 
 ## Where the bees are kept: chest or ME
 
@@ -28,20 +58,21 @@ The robot looks for a chest below, above or in front of it when it starts.
   must touch one ME Interface, Dual Interface (full block) or ME Controller anywhere in that network.
 - **No chest:** the bees are kept in ME, as described under Parts.
 
-With a chest every apiary needs the Automation Upgrade. Without it princess and drones leave together
-with the combs and do not come back to the chest. With several robots, give each one its own chest with
+Every apiary needs the Automation Upgrade. Without it princess and drones leave together
+with the combs and do not come back to the robot. With several robots, give each one its own chest with
 its own bees, or none of them a chest. After placing or removing the chest press
 Setup > Reload files and hardware. New bees in the chest show up in the app within a minute.
 
 ## Parts
 
 **Robot** (tier 2 case or better): Beekeeper Upgrade, Inventory Controller Upgrade, Inventory Upgrade,
-Wireless Network Card, screen, keyboard, CPU, memory, EEPROM (Lua BIOS), hard disk with OpenOS.
+Wireless Network Card, Graphics Card, screen, keyboard, CPU, memory, EEPROM (Lua BIOS), hard disk with OpenOS.
+An APU is CPU and Graphics Card in one and leaves a card slot free for an Internet Card (easy updates).
 
 **Around it**
 - A **chest** under the robot, or an **ME Interface** (full block) there. Leave the slots of the interface
   empty, use it for nothing else.
-- **Charger** on top of the robot, with power and a redstone signal (a lever).
+- **Charger** touching the robot, with power and a redstone signal (a lever).
 - An **adapter** touching each apiary.
 - An **adapter** touching an ME Interface; without a chest it also needs a **Database Upgrade** inside. One adapter can touch
   both the interface and an apiary.
@@ -50,7 +81,19 @@ Wireless Network Card, screen, keyboard, CPU, memory, EEPROM (Lua BIOS), hard di
 
 **Main computer**: Wireless Network Card, and a cable connection to those adapters (or a P2P tunnel, below).
 
-Bees must be **scanned** and **pure** (both species genes the same): 1 princess + at least 1 drone in the chest or ME.
+## Extra drones
+
+Every cycle makes more drones than it needs. Put a **Trash Can** (Extra Utilities, the one for items)
+above or in front of the robot; move the charger to a free side. Then
+
+- while an apiary works, the robot now and then empties its drone slot into the trash and leaves one drone
+- the chest keeps 64 drones of each species (Setup > Drones to keep), the rest is trash
+
+Only drones are ever thrown away. Without a trash can they collect in the chest, and once an apiary holds
+64 of them new ones leave with the combs. Filter them out there or the comb line can clog.
+
+Bees need no scanning, the robot goes by their name: 1 princess + at least 1 drone in the chest or ME.
+Put only **pure** bees there. An unscanned hybrid looks the same as a pure bee; scanned hybrids are refused.
 
 ## Without cables
 
@@ -92,7 +135,7 @@ Setup > Reload files and hardware.
   swap takes up to one cycle.
 - If the apiary stops right after mating, it runs one more cycle, so you get princess and drone back.
 - The species is checked twice: by the computer in the database, and by the robot with the bees in its
-  hands. Unscanned, hybrid or different bees are refused. The apiary is emptied before new bees go in.
+  hands. Different bees and scanned hybrids are refused. The apiary is emptied before new bees go in.
 - Any bee found inside an apiary at the start that is not needed goes to the chest or ME.
 - A bee that cannot work in your biome is taken out and tried again after 10 minutes.
 - It keeps running when minimized, and after closing with X. **Pause** stops the apiaries.

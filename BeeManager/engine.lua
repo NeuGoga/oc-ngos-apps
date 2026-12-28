@@ -16,9 +16,8 @@ local serial    = require("serialization")
 local DIR, PORT = "/etc/bees/", 4477
 local SIDE_NAMES = { [0] = "down", "up", "north", "south", "west", "east" }
 local OFFSET = { [0] = { 0, -1, 0 }, { 0, 1, 0 }, { 0, 0, -1 }, { 0, 0, 1 }, { -1, 0, 0 }, { 1, 0, 0 } }
-local AUTOMATION = 32215                      -- damage value of the Automation Upgrade
 local BEE_ITEMS = { "Forestry:beePrincessGE", "Forestry:beeQueenGE", "Forestry:beeDroneGE" }
-local DEFAULTS = { resume = 90, rotate_minutes = 0, warn_minutes = 30, use_queens = false,
+local DEFAULTS = { resume = 90, rotate_minutes = 0, warn_minutes = 30, use_queens = false, keep_drones = 64, facing = "",
                    me = "", database = "", robots = {} }
 
 local E = { apiaries = {}, items = {}, log = {}, errors = {}, robots = {}, bees = {}, targets = {},
@@ -53,6 +52,9 @@ local function waitFor(test, seconds)
   end
 end
 
+-- Every question to an apiary costs a tick, so many apiaries are asked less often.
+local function pace(seconds) return math.max(seconds, #E.apiaries * 0.4 * seconds) end
+
 ---------------------------------------------------------------- config files
 local function readTable(name)
   local path = DIR .. name
@@ -86,7 +88,7 @@ end
 local function saveState()
   local t = { trusted = E.trusted, inside = {} }
   for _, a in ipairs(E.apiaries) do
-    t.inside[a.machine] = a.loaded and { bee = a.bee, item = a.item, paired = a.paired } or a.before
+    t.inside[a.machine] = a.loaded and { bee = a.bee, item = a.item, paired = a.paired, pos = a.pos, side = a.side } or a.before
   end
   local h = io.open(DIR .. "state", "w")
   if h then h:write(serial.serialize(t)); h:close() end
@@ -246,14 +248,16 @@ local function newId()
 end
 
 -- Repeats with the same id until answered; the robot never does the same id twice.
-local function ask(robot, cmd, args)
+local function ask(robot, cmd, args, tries)
+  if cmd == "stash" then args = { keep = math.max(1, E.cfg.keep_drones) } end
   local id, text = newId(), serial.serialize(args or {})
-  for _ = 1, 5 do
+  for _ = 1, tries or E.chests and 10 or 5 do    -- a big chest or a long way takes a while
     call(E.modem, "send", robot.address, PORT, "bees?", id, cmd, text)
     if waitFor(function() return replies[id] and replies[id][robot.address] end, 6) then
       local reply = replies[id][robot.address]
       replies = {}
       robot.energy = reply.energy
+      for _, note in ipairs(reply.notes or {}) do say(note) end
       return reply
     end
   end
@@ -315,7 +319,7 @@ local function finishCycle(a)
       local p, max = call(a.machine, "getWorkProgress") or 0, call(a.machine, "getWorkMaxProgress") or 0
       a.left = math.max(0, math.ceil((max - p) / 20))
       if p ~= last then last, since, a.note = p, E.clock, nil end
-      if E.clock - since > 15 then
+      if E.clock - since > math.max(15, pace(3)) then
         -- Stalled by power, night, rain or missing flowers. It only recovers while switched on.
         a.note = "cycle is stalled: check power, flowers, climate, day/rain"
         call(a.machine, "setWorkAllowed", true)
@@ -324,7 +328,7 @@ local function finishCycle(a)
         since = E.clock
       end
     end
-    wait(0.5)
+    wait(pace(0.5))
   end
 end
 
@@ -364,11 +368,11 @@ local function unload(a)
     if not ok then return false, err end
     local again = false
     ok, err = withRobot(a, function()
-      local r = ask(a.robot, "pull", { side = a.side })
+      local r = ask(a.robot, "pull", { side = a.side, pos = a.pos })
       if not r.ok then return false, r.bad end
       if r.queen and r.queen.kind == "queen" and not acceptQueen then
         -- Stopped right after mating. One more cycle turns her into princess and drones.
-        r = ask(a.robot, "back", { side = a.side })
+        r = ask(a.robot, "back", { side = a.side, pos = a.pos })
         again = r.ok
         return r.ok, r.bad
       end
@@ -376,9 +380,6 @@ local function unload(a)
       if a.loaded and not r.queen then
         say(("%s: no %s princess inside%s"):format(a.name, a.bee,
           a.automated and " (died? ignoble princesses do)" or ", no Automation Upgrade?"))
-      end
-      for _, b in ipairs({ r.queen or {}, r.drone or {} }) do
-        if b.species and b.species ~= b.hidden then say("WARNING hybrid bee: " .. b.label) end
       end
       if r.queen and r.queen.kind == "queen" and a.paired then E.trusted[a.bee] = true end
       r = ask(a.robot, "stash")
@@ -398,10 +399,11 @@ local function unload(a)
 end
 
 ---------------------------------------------------------------- loading
+-- Young bees are unscanned: then only the name is known and it is trusted ("?" = unknown).
 local function pure(st, bee)
   local b = type(st) == "table" and st.individual
   if type(b) ~= "table" then return nil, "cannot read bee data" end
-  if not b.isAnalyzed then return nil, "not scanned" end
+  if not b.isAnalyzed then return "?" end
   local x, y = b.active and b.active.species, b.inactive and b.inactive.species
   if not x or not y or x.uid ~= y.uid then return nil, "hybrid" end
   if tostring(b.displayName):lower() ~= bee:lower() then return nil, "other species" end
@@ -430,7 +432,7 @@ local function order(a, slot, stack, bee, mate)
     local st = call(E.database, "get", i)
     if type(st) == "table" then
       local uid, problem = pure(st, bee)
-      if uid and mate and uid ~= mate.uid then uid, problem = nil, "species differs from the princess" end
+      if uid and mate and uid ~= "?" and mate.uid ~= "?" and uid ~= mate.uid then uid, problem = nil, "species differs from the princess" end
       if uid then
         local score = mate and likeness(st.individual, mate.bee) or st.individual.isNatural and 1 or 0
         if not best or score > bestScore then
@@ -449,7 +451,7 @@ end
 
 local function putIn(a, queenOk)
   a.empty = false
-  local r = ask(a.robot, "load", { side = a.side, bee = a.bee, queenOk = queenOk })
+  local r = ask(a.robot, "load", { side = a.side, pos = a.pos, bee = a.bee, queenOk = queenOk })
   if r.ok then
     a.loaded, a.paired = true, not queenOk or E.trusted[a.bee]
     E.trusted[a.bee] = nil
@@ -544,12 +546,26 @@ local function sortQueue()
 end
 
 ---------------------------------------------------------------- one apiary
+-- The apiary piles up young drones; at 64 they would leave together with the combs.
+-- Comes back when about 40 new ones should be there.
+local function trim(a, seconds)
+  local r
+  withRobot(a, function()
+    r = ask(a.robot, "trim", { side = a.side, pos = a.pos })
+    return r.ok, r.bad
+  end)
+  if not (r and r.ok) then return 120 end
+  if r.count > 1 then a.trashed = (a.trashed or 0) + r.count - 1 end
+  return math.max(30, math.min(1800, seconds * 40 / math.max(1, r.count)))
+end
+
 -- Watches a working apiary. Returns "done", "rotate" or "stopped".
 local function work(a)
   a.state = "WORKING"
   local started, changed, lastHave, idle, lastP, moved = E.clock, E.clock, nil, nil, nil, E.clock
+  local trimAt, trimmed = E.clock + 100, E.clock
   while true do
-    wait(1)
+    wait(pace(1))
     local it = E.byName[a.item]
     if not it then
       say(a.name .. ": " .. a.item .. " was removed from the list")
@@ -569,14 +585,20 @@ local function work(a)
       a.note, idle, moved = nil, nil, E.clock
     end
 
+    if a.robot.trash and E.clock >= trimAt then
+      local seconds = E.clock - trimmed
+      trimmed = E.clock
+      trimAt = E.clock + trim(a, seconds)
+    end
+
     local p = call(a.machine, "getWorkProgress")
     if call(a.machine, "hasWork") then
       idle = nil
       if p ~= lastP then lastP, moved, a.note = p, E.clock, nil end
-      if E.clock - moved > 20 then a.note = "stalled: check power, flowers, climate, day/rain" end
+      if E.clock - moved > math.max(20, pace(3)) then a.note = "stalled: check power, flowers, climate, day/rain" end
     else
       idle = idle or E.clock
-      if E.clock - idle > 12 then return "stopped" end
+      if E.clock - idle > math.max(12, pace(2.5)) then return "stopped" end
     end
 
     if it.have ~= lastHave then lastHave, changed = it.have, E.clock end
@@ -692,26 +714,39 @@ end
 
 local function key(x, y, z) return ("%d,%d,%d"):format(x, y, z) end
 
--- The robot knows on which sides it has apiaries, the machines know their coordinates.
--- The robot stands where both agree.
+-- The robot knows after how many steps and on which sides it touches apiaries, the machines know
+-- their coordinates. Its home and the direction it looks are where both agree.
 local function locate(robot, machines, fixed)
-  if fixed and fixed.x then return { fixed } end
+  local facing = fixed and fixed.facing or E.cfg.facing
+  local walks = false
+  for _, s in ipairs(robot.sides) do walks = walks or s.pos > 0 end
   local spots, seen = {}, {}
   local first = robot.sides[1]
-  for _, m in ipairs(machines) do
-    local o = OFFSET[first.side]
-    local x, y, z = m.x - o[1], m.y - o[2], m.z - o[3]
-    local all = true
-    for _, s in ipairs(robot.sides) do
-      local d = OFFSET[s.side]
-      all = all and machines[key(x + d[1], y + d[2], z + d[3])] ~= nil
-    end
-    if all and not seen[key(x, y, z)] then
-      seen[key(x, y, z)] = true
-      spots[#spots + 1] = { x = x, y = y, z = z }
+  for look = 2, walks and 5 or 2 do
+    if not walks or facing == "" or facing == SIDE_NAMES[look] then
+      local f = walks and OFFSET[look] or { 0, 0, 0 }
+      local function at(s, x, y, z)
+        local d = OFFSET[s.side]
+        return key(x + f[1] * s.pos + d[1], y + d[2], z + f[3] * s.pos + d[3])
+      end
+      for _, m in ipairs(machines) do
+        local o = OFFSET[first.side]
+        local x, y, z = m.x - o[1] - f[1] * first.pos, m.y - o[2], m.z - o[3] - f[3] * first.pos
+        if fixed and fixed.x then x, y, z = fixed.x, fixed.y, fixed.z end
+        local found, all = {}, true
+        for i, s in ipairs(robot.sides) do
+          found[i] = machines[at(s, x, y, z)]
+          all = all and found[i] ~= nil
+        end
+        local id = look .. ":" .. key(x, y, z)
+        if all and not seen[id] then
+          seen[id] = true
+          spots[#spots + 1] = found
+        end
+      end
     end
   end
-  return spots
+  return spots, walks
 end
 
 local function connect()
@@ -754,6 +789,14 @@ local function connect()
   end
   replies = {}
   table.sort(robots, function(a, b) return a.address < b.address end)
+  for _, r in ipairs(robots) do
+    local short = r.address:sub(1, 4)
+    if r.version ~= 2 then return { "Robot " .. short .. " has an old program, update it (README)" } end
+    E.status = "Robot " .. short .. " walks along the apiaries..."
+    local s = ask(r, "survey", nil, 30)
+    if not s.ok then return { "Robot " .. short .. ": " .. tostring(s.bad) } end
+    r.sides, r.interface, r.chest, r.trash = s.sides, s.interface, s.chest, s.trash
+  end
   E.robots = robots
   if #robots == 0 then return { "No robot answers (bees script running, card, charged?)" } end
 
@@ -781,26 +824,22 @@ local function connect()
         if r.address:sub(1, #prefix) == prefix then fixed = p end
       end
       r.me = not r.chest and fixed and fixed.me and findOne("me_interface", fixed.me, "ME Interface", problems) or E.me
-      local spots = locate(r, machines, fixed)
+      local spots, walks = locate(r, machines, fixed)
       if #spots ~= 1 then
         problems[#problems + 1] = "Robot " .. short .. (#spots == 0
-          and ": put an adapter on every apiary it touches"
+          and ((": put an adapter on every apiary it touches (it found %d, adapters see %d)"):format(#r.sides, #machines)
+            .. (E.cfg.facing ~= "" and " or change 'Robot looks' in Setup" or ""))
+          or walks and E.cfg.facing == "" and ": press Setup > Robot looks, choose where it walks to"
           or ": position unclear, add its coordinates to settings.cfg (README)")
       else
-        for _, s in ipairs(r.sides) do
-          local o = OFFSET[s.side]
-          local m = machines[key(spots[1].x + o[1], spots[1].y + o[2], spots[1].z + o[3])]
-          if not m then
-            problems[#problems + 1] = "Robot " .. short .. ": no adapter on its " .. SIDE_NAMES[s.side] .. " apiary"
-          elseif taken[m] then
+        for i, s in ipairs(r.sides) do
+          local m = spots[1][i]
+          if taken[m] then
             problems[#problems + 1] = "Two robots claim the same apiary, check settings.cfg"
           else
             taken[m] = true
-            local a = { machine = m.address, side = s.side, robot = r, state = "WAITING", automated = false }
-            for _, damage in ipairs(s.upgrades or {}) do
-              if damage == AUTOMATION then a.automated = true end
-            end
-            a.name = (#robots > 1 and short .. " " or "") .. SIDE_NAMES[s.side]
+            local a = { machine = m.address, side = s.side, pos = s.pos, robot = r, state = "WAITING", automated = s.auto }
+            a.name = (#robots > 1 and short .. " " or "") .. (walks and s.pos .. " " or "") .. SIDE_NAMES[s.side]
             apiaries[#apiaries + 1] = a
           end
         end
@@ -815,7 +854,9 @@ local function connect()
   E.trusted = saved.trusted or {}
   for _, a in ipairs(apiaries) do
     a.before = (saved.inside or {})[a.machine]
-    if not a.automated then say(a.name .. ": no Automation Upgrade, bees are reloaded every cycle") end
+    -- the direction was changed: what was noted for this machine happened in another one
+    if a.before and (a.before.pos ~= a.pos or a.before.side ~= a.side) then a.before = nil end
+    if not a.automated then say(a.name .. ": WARNING needs an Automation Upgrade, bees leave with the combs") end
     a.co = coroutine.create(function() apiaryLoop(a) end)
   end
   E.apiaries = apiaries

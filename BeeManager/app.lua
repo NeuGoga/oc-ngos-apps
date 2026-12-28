@@ -272,14 +272,29 @@ function mainPage.draw()
   end
   if #E.apiaries == 0 then row(" " .. E.status, T.warn) end
   for _, e in ipairs(E.errors) do row("  ! " .. e, T.err) end
+  -- Many apiaries: one line for all, and only those that need attention.
+  local many, listed, count = #E.apiaries > 8, 0, {}
+  if many then
+    for _, a in ipairs(E.apiaries) do count[a.state] = (count[a.state] or 0) + 1 end
+    local parts = {}
+    for _, state in ipairs({ "WORKING", "LOADING", "UNLOADING", "IDLE", "WAITING", "PROBLEM" }) do
+      if count[state] then parts[#parts + 1] = count[state] .. " " .. state:lower() end
+    end
+    row((" %d apiaries: %s"):format(#E.apiaries, table.concat(parts, ", ")), count.PROBLEM and T.warn or GREEN)
+    local battery = E.apiaries[1].robot.energy
+    if battery and battery < 20 then row("    ! robot battery " .. battery .. "%", T.err) end
+  end
   for _, a in ipairs(E.apiaries) do
+    if many and (listed >= 5 or not a.note and a.state ~= "LOADING" and a.state ~= "PROBLEM") then goto next end
+    listed = listed + 1
     if a.item and y <= last then area(1, w, y, function() if E.byName[a.item] then open(editPage(a.item)) end end) end
     row((" %s %s %s%s"):format(cut(a.name, 11), cut(a.state, 10),
       a.bee and (a.bee .. " -> " .. a.item) or "-",
       a.state == "UNLOADING" and a.left and ("  (cycle ends in " .. a.left .. " s)") or ""),
       a.state == "WORKING" and GREEN or a.state == "PROBLEM" and T.err or T.warn)
     if a.note then row("    ! " .. a.note, T.err) end
-    if a.robot.energy and a.robot.energy < 20 then row("    ! robot battery " .. a.robot.energy .. "%", T.err) end
+    if not many and a.robot.energy and a.robot.energy < 20 then row("    ! robot battery " .. a.robot.energy .. "%", T.err) end
+    ::next::
   end
   for _, e in ipairs(E.problems or {}) do row("  ! " .. e, T.warn) end
   row("")
@@ -353,10 +368,22 @@ function setupPage.draw()
   setting("Use mated queens", c.use_queens and "yes" or "no",
     "a mated queen hides her mate, so she could be a hybrid mother",
     function() c.use_queens = not c.use_queens E.save() end)
+  setting("Robot looks", c.facing == "" and "automatic" or c.facing, "the direction it walks to (F3); only matters when it walks",
+    function()
+      local after = { [""] = "north", north = "east", east = "south", south = "west", west = "" }
+      c.facing = after[c.facing] or ""
+      E.save()
+      E.load()
+    end)
   setting("ME Interface", c.me == "" and "automatic" or c.me:sub(1, 8), E.chests and "reads how much you have; click for the next" or "the one that touches the robot; click for the next",
     function() choose("me", (E.readers())) E.save() E.load() end)
   if E.chests then
-    put(2, y, "Bees are kept in the chest next to the robot", GREEN, nil, w - 2)
+    setting("Drones to keep", tostring(c.keep_drones), "of each species in the chest; more go to the trash can next to the robot",
+      numeric("keep_drones", "How many drones of each species to keep?", 1000))
+    local trash = false
+    for _, r in ipairs(E.robots) do trash = trash or r.trash end
+    put(2, y, trash and "Bees in the chest, trash can found" or "Bees in the chest, no trash can: extra drones stay in the chest",
+      trash and GREEN or T.warn, nil, w - 2)
     y = y + 1
   else
     setting("Database Upgrade", c.database == "" and "automatic" or c.database:sub(1, 8), "click for the next one",
