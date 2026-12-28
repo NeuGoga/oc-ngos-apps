@@ -87,13 +87,37 @@ Every cycle makes more drones than it needs. Put a **Trash Can** (Extra Utilitie
 above or in front of the robot; move the charger to a free side. Then
 
 - while an apiary works, the robot now and then empties its drone slot into the trash and leaves one drone
-- the chest keeps 64 drones of each species (Setup > Drones to keep), the rest is trash
+- the chest keeps 64 drones of each species (Setup > Drones to keep), the rest is trash. The robot checks
+  the chest every minute, so drones you put in or that were there before are thrown away too
 
 Only drones are ever thrown away. Without a trash can they collect in the chest, and once an apiary holds
 64 of them new ones leave with the combs. Filter them out there or the comb line can clog.
 
 Bees need no scanning, the robot goes by their name: 1 princess + at least 1 drone in the chest or ME.
 Put only **pure** bees there. An unscanned hybrid looks the same as a pure bee; scanned hybrids are refused.
+
+## Upgrade cards
+
+Keep **one upgrade slot of every apiary free** and put spare Industrial Apiary upgrades into the bee chest
+(a normal chest; an Apiarist's Chest takes only bees). The robot puts in what a bee needs and takes it back
+together with the bee. It never touches the cards you put in yourself.
+
+| Problem | Upgrades it uses |
+|---|---|
+| no flowers | Pollen Scrubber |
+| temperature | Heater, Cooler: one more at a time until the bee works, up to 16 |
+| humidity | Humidifier, Dryer: the same |
+| temperature and humidity together | Plains, Jungle, Desert, Ocean, Winter, HELL Emulation |
+| no sky above | Open Sky |
+| night / day, rain | Light / Night, Seal |
+
+- GregTech does not tell a computer what is wrong. When a queen does not start, the robot tries the cards in the
+  chest one after the other. That can take a few minutes, once: what helped is remembered for that bee.
+- What a bee cannot live without comes first. Light, Night and Seal only go in when a slot is left; without them
+  the bee waits for day or dry weather.
+- A card counts only from the next queen on. A queen that stops in the middle of her life has to wait.
+- One free slot takes one kind of card. A bee that needs two kinds, for example flowers and heat, needs two free slots.
+- Setup > Upgrade cards switches all of this off.
 
 ## Without cables
 
@@ -152,4 +176,4 @@ Add to `/etc/bees/settings.cfg` the coordinates of each robot (F3) and its own M
 },
 ```
 
-Status: tested against a simulator only, not yet in the game. Try one cheap bee first.
+Status: runs in the game with 2 apiaries. The upgrade cards are tested against a simulator only.

@@ -17,18 +17,19 @@ local DIR, PORT = "/etc/bees/", 4477
 local SIDE_NAMES = { [0] = "down", "up", "north", "south", "west", "east" }
 local OFFSET = { [0] = { 0, -1, 0 }, { 0, 1, 0 }, { 0, 0, -1 }, { 0, 0, 1 }, { -1, 0, 0 }, { 1, 0, 0 } }
 local BEE_ITEMS = { "Forestry:beePrincessGE", "Forestry:beeQueenGE", "Forestry:beeDroneGE" }
-local DEFAULTS = { resume = 90, rotate_minutes = 0, warn_minutes = 30, use_queens = false, keep_drones = 64, facing = "",
+local DEFAULTS = { resume = 90, rotate_minutes = 0, warn_minutes = 30, use_queens = false, use_cards = true, keep_drones = 64, facing = "",
                    me = "", database = "", robots = {} }
 
 local E = { apiaries = {}, items = {}, log = {}, errors = {}, robots = {}, bees = {}, targets = {},
-            cfg = {}, blocked = {}, trusted = {}, clock = 0, paused = false, status = "Starting" }
+            cfg = {}, blocked = {}, trusted = {}, fits = {}, clock = 0, paused = false, status = "Starting" }
 E.DEFAULTS = DEFAULTS
 
 ---------------------------------------------------------------- helpers
 local function say(text)
   if E.log[#E.log] and E.log[#E.log].text == text then return end
   E.log[#E.log + 1] = { time = os.date("%H:%M"), text = text }
-  if #E.log > 50 then table.remove(E.log, 1) end
+  E.logged = (E.logged or 0) + 1
+  if #E.log > 200 then table.remove(E.log, 1) end
 end
 E.say = say
 
@@ -86,8 +87,9 @@ local function writeTable(name, comment, t)
 end
 
 local function saveState()
-  local t = { trusted = E.trusted, inside = {} }
+  local t = { trusted = E.trusted, inside = {}, fits = E.fits, cards = {} }
   for _, a in ipairs(E.apiaries) do
+    t.cards[a.machine] = a.cards
     t.inside[a.machine] = a.loaded and { bee = a.bee, item = a.item, paired = a.paired, pos = a.pos, side = a.side } or a.before
   end
   local h = io.open(DIR .. "state", "w")
@@ -267,8 +269,10 @@ end
 ---------------------------------------------------------------- bees kept in chests
 local KIND = { p = "princess", q = "queen", d = "drone" }
 local function readChest(robot)
-  local r = ask(robot, "stock")
+  local r = ask(robot, "stock", { keep = math.max(1, E.cfg.keep_drones) })
   if not r.ok then return end
+  robot.cards = r.cards or {}
+  robot.trash = r.trash                         -- it may have been placed or removed
   robot.stock = {}
   for _, l in ipairs(r.stock) do
     local species, kinds = l:match("^(.*)|(%a+)$")
@@ -383,6 +387,12 @@ local function unload(a)
         if E.cfg.facing ~= "" then say("If this repeats: is Setup > Robot looks the right direction?") end
       end
       if r.queen and r.queen.kind == "queen" and a.paired then E.trusted[a.bee] = true end
+      if a.cards then                             -- the cards go home together with the bees
+        r = ask(a.robot, "cards", { side = a.side, pos = a.pos, take = a.cards })
+        if not r.ok then return false, r.bad end
+        a.cards = nil
+        saveState()
+      end
       r = ask(a.robot, "stash")
       return r.ok, r.bad
     end)
@@ -461,12 +471,163 @@ local function putIn(a, queenOk)
   return r
 end
 
+---------------------------------------------------------------- upgrade cards from the chest
+-- An apiary reads its cards only when a queen starts, and nothing tells a computer why she does
+-- not. So: put a card in, switch on, see if she starts. What helped is remembered in E.fits:
+-- bee -> { needs = { { card, count }, ... }, time = card for the hours the bee sleeps }.
+local CARD = { plains = 32210, light = 32211, winter = 32213, dryer = 32214, humidifier = 32216, hell = 32217, pollen = 32218,
+  desert = 32219, cooler = 32220, seal = 32222, jungle = 32224, ocean = 32226, sky = 32227, heater = 32228, unlight = 32231 }
+local CARD_NAME = {}
+for name, id in pairs(CARD) do CARD_NAME[id] = name end
+
+function E.cardText(list)
+  local t = {}
+  for _, c in ipairs(list or {}) do t[#t + 1] = (c[2] > 1 and c[2] .. "x " or "") .. (CARD_NAME[c[1]] or c[1]) end
+  return table.concat(t, " + ")
+end
+
+local function isNight()
+  local hour, minute = os.date("%H:%M"):match("(%d+):(%d+)")
+  local time = (tonumber(hour) or 12) + (tonumber(minute) or 0) / 60
+  return time < 5.5 or time > 18.5
+end
+
+local function useCards(a) return a.robot.chest and E.cfg.use_cards and (a.cards or next(a.robot.cards or {})) end
+
+-- Changes the cards of an apiary from a.cards to `list`. True when all of them went in.
+local function setCards(a, list, hold)
+  local old = a.cards or {}
+  a.cards = {}
+  for _, c in ipairs(old) do a.cards[#a.cards + 1] = c end
+  for _, c in ipairs(list) do a.cards[#a.cards + 1] = c end
+  saveState()                                    -- before the robot moves: a crash must not lose a card
+  local r = ask(a.robot, "cards", { side = a.side, pos = a.pos, take = old, put = list, hold = hold })
+  if not r.ok then return false, r end
+  local all = #r.placed == #list
+  a.cards = nil
+  for i, c in ipairs(r.placed) do
+    all = all and c[2] == list[i][2]
+    if c[2] > 0 then a.cards = a.cards or {} a.cards[#a.cards + 1] = c end
+  end
+  saveState()
+  return all, r
+end
+
+-- Before the bees go in: what the bee cannot live without, then night and rain if slots are left.
+local function prepareCards(a)
+  if not useCards(a) then return end
+  local known, have, list = E.fits[a.bee] or {}, a.robot.cards, {}
+  for _, c in ipairs(known.needs or {}) do list[#list + 1] = c end
+  if #list == 0 and not have[CARD.light] and not have[CARD.unlight] and not have[CARD.seal] then return end
+  local r = ask(a.robot, "cards", { side = a.side, pos = a.pos })
+  if not r.ok then return end
+  for _, id in ipairs({ known.time or CARD.light, CARD.seal }) do
+    if #list < r.free and (have[id] or 0) > 0 then list[#list + 1] = { id, 1 } end
+  end
+  if #list == 0 then return end
+  local ok, reply = setCards(a, list)
+  if a.cards then say(("%s: cards in: %s"):format(a.name, E.cardText(a.cards))) end
+  if not ok and known.needs and #known.needs > 0 then
+    say(("%s: %s needs %s: %s"):format(a.name, a.bee, E.cardText(known.needs), reply.bad or "not enough cards or no free slot"))
+  end
+end
+
+-- A mated queen does not start. Returns "works", "wait" (known bee, only night or rain) or "stopped".
+local function fit(a)
+  local known, result = E.fits[a.bee], "stopped"
+  a.state, a.note = "LOADING", "queen does not start, trying upgrade cards"
+  withRobot(a, function()
+    call(a.machine, "setWorkAllowed", false)
+    local r = ask(a.robot, "cards", { side = a.side, pos = a.pos, look = true })
+    if not r.ok or r.queen ~= "queen" then return true end
+    if known and not a.waited then
+      a.waited, result = true, "wait"
+      return true
+    end
+    E.fits[a.bee] = nil
+    _, r = setCards(a, {})
+    readChest(a.robot)
+    local free = r.free or 0
+    local have, tried = a.robot.cards or {}, 0
+    if free == 0 then say(a.name .. ": no free slot for an upgrade card") return true end
+
+    local function starts()
+      tried = tried + 1
+      call(a.machine, "setWorkAllowed", true)
+      if waitFor(function() return call(a.machine, "hasWork") end, 1.5) then return true end
+      call(a.machine, "setWorkAllowed", false)
+      return false
+    end
+    -- list: cards that stay the same. ladder: a card of which one more is added until it works.
+    local function try(list, ladder)
+      local put = {}
+      for _, id in ipairs(list) do put[#put + 1] = { id, 1 } end
+      if ladder then put[#put + 1] = { ladder, 1 } end
+      local most = ladder and math.min(16, have[ladder]) or 1
+      if not setCards(a, put, most > 1 and { ladder, most - 1 } or nil) then return false end
+      if starts() then return true end
+      for n = 2, most do
+        a.cards[#a.cards][2] = n
+        saveState()
+        if not ask(a.robot, "more", { side = a.side, pos = a.pos, card = ladder }).ok then
+          a.cards[#a.cards][2] = n - 1
+          break
+        end
+        if starts() then return true end
+      end
+      return false
+    end
+    local function owned(names)
+      local t = {}
+      for _, name in ipairs(names) do if (have[CARD[name]] or 0) > 0 then t[#t + 1] = CARD[name] end end
+      return t
+    end
+    local single = owned(isNight() and { "light", "pollen", "sky", "seal", "unlight" } or { "unlight", "pollen", "sky", "seal", "light" })
+    local biomes, ladders = owned({ "plains", "jungle", "desert", "ocean", "winter", "hell" }), owned({ "heater", "cooler", "humidifier", "dryer" })
+    local function climate(with)
+      for _, id in ipairs(biomes) do if try({ id, with }) then return true end end
+      for _, id in ipairs(ladders) do if try({ with }, id) then return true end end
+    end
+    local function search()
+      for _, id in ipairs(single) do if try({ id }) then return true end end
+      if climate() then return true end
+      if free < 2 then return false end
+      for i, id in ipairs(single) do
+        for j = i + 1, #single do if try({ id, single[j] }) then return true end end
+      end
+      for _, id in ipairs(single) do if climate(id) then return true end end
+    end
+    if starts() or search() then
+      local needs, time = {}, nil
+      for _, c in ipairs(a.cards or {}) do
+        if c[1] == CARD.light or c[1] == CARD.unlight then time = c[1]
+        elseif c[1] ~= CARD.seal then needs[#needs + 1] = { c[1], c[2] } end
+      end
+      E.fits[a.bee] = { needs = needs, time = time }
+      say(("%s: %s works with: %s"):format(a.name, a.bee, a.cards and E.cardText(a.cards) or "no card"))
+      result = "works"
+    else
+      say(("%s: %s: none of the cards in the chest helps (%d tries)"):format(a.name, a.bee, tried))
+    end
+    ask(a.robot, "stash")                         -- the rest of the cards goes home
+    saveState()
+    return true
+  end)
+  a.note = nil
+  if result == "wait" then
+    call(a.machine, "setWorkAllowed", true)
+    a.note = "waiting for day or dry weather"
+  end
+  return result
+end
+
 -- Returns true, or false, reason, and "keep" when it is not the bee's fault.
 local function loadBee(a)
   a.state = "LOADING"
   call(a.machine, "setWorkAllowed", false)
   if a.robot.chest then
     return withRobot(a, function()
+      prepareCards(a)
       local r = ask(a.robot, "take", { bee = a.bee, queenOk = E.cfg.use_queens or E.trusted[a.bee] or false })
       if r.ok then
         if r.ignoble then say(a.bee .. ": ignoble princess, she can die out") end
@@ -548,7 +709,7 @@ end
 
 ---------------------------------------------------------------- one apiary
 -- The apiary piles up young drones; at 64 they would leave together with the combs.
--- Comes back when about 40 new ones should be there.
+-- Comes back when about 24 new ones should be there, at the latest after 10 minutes.
 local function trim(a, seconds)
   local r
   withRobot(a, function()
@@ -557,14 +718,14 @@ local function trim(a, seconds)
   end)
   if not (r and r.ok) then return 120 end
   if r.count > 1 then a.trashed = (a.trashed or 0) + r.count - 1 end
-  return math.max(30, math.min(1800, seconds * 40 / math.max(1, r.count)))
+  return math.max(30, math.min(600, seconds * 24 / math.max(1, r.count)))
 end
 
 -- Watches a working apiary. Returns "done", "rotate" or "stopped".
 local function work(a)
-  a.state = "WORKING"
+  a.state, a.waited = "WORKING", nil
   local started, changed, lastHave, idle, lastP, moved = E.clock, E.clock, nil, nil, nil, E.clock
-  local trimAt, trimmed = E.clock + 100, E.clock
+  local trimAt, trimmed = E.clock + 60, E.clock
   while true do
     wait(pace(1))
     local it = E.byName[a.item]
@@ -595,11 +756,28 @@ local function work(a)
     local p = call(a.machine, "getWorkProgress")
     if call(a.machine, "hasWork") then
       idle = nil
-      if p ~= lastP then lastP, moved, a.note = p, E.clock, nil end
+      if p ~= lastP then
+        lastP, moved, a.note, a.waited = p, E.clock, nil, nil
+        -- mating takes 100 ticks at most, so this is a queen at work: the bee can live here
+        if a.robot.chest and not E.fits[a.bee] and (call(a.machine, "getWorkMaxProgress") or 0) > 100 then
+          local needs = {}
+          for _, c in ipairs(a.cards or {}) do
+            if c[1] ~= CARD.light and c[1] ~= CARD.unlight and c[1] ~= CARD.seal then needs[#needs + 1] = { c[1], c[2] } end
+          end
+          E.fits[a.bee] = { needs = needs }
+          saveState()
+        end
+      end
       if E.clock - moved > math.max(20, pace(3)) then a.note = "stalled: check power, flowers, climate, day/rain" end
     else
       idle = idle or E.clock
-      if E.clock - idle > math.max(12, pace(2.5)) then return "stopped" end
+      if E.clock - idle > (a.waited and 700 or math.max(12, pace(2.5))) then
+        if not useCards(a) then return "stopped" end
+        local result = fit(a)
+        if result == "stopped" then return result end
+        a.state, idle = "WORKING", nil
+        if result == "wait" then idle = E.clock end
+      end
     end
 
     if it.have ~= lastHave then lastHave, changed = it.have, E.clock end
@@ -797,7 +975,7 @@ local function connect()
   table.sort(robots, function(a, b) return a.address < b.address end)
   for _, r in ipairs(robots) do
     local short = r.address:sub(1, 4)
-    if r.version ~= 2 then return { "Robot " .. short .. " has an old program, update it (README)" } end
+    if r.version ~= 3 then return { "Robot " .. short .. " has an old program, update it (README)" } end
     E.status = "Robot " .. short .. " walks along the apiaries..."
     local s = ask(r, "survey", nil, 30)
     if not s.ok then return { "Robot " .. short .. ": " .. tostring(s.bad) } end
@@ -857,9 +1035,10 @@ local function connect()
   local h = io.open(DIR .. "state", "r")
   local saved = h and serial.unserialize(h:read("*a")) or {}
   if h then h:close() end
-  E.trusted = saved.trusted or {}
+  E.trusted, E.fits = saved.trusted or {}, saved.fits or {}
   for _, a in ipairs(apiaries) do
     a.before = (saved.inside or {})[a.machine]
+    a.cards = (saved.cards or {})[a.machine]
     -- the direction was changed: what was noted for this machine happened in another one
     if a.before and (a.before.pos ~= a.pos or a.before.side ~= a.side) then a.before = nil end
     if not a.automated then say(a.name .. ": WARNING needs an Automation Upgrade, bees leave with the combs") end

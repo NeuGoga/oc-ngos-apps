@@ -22,7 +22,7 @@ end
 E.start()
 
 ---------------------------------------------------------------- drawing
-local buttons, scroll, page = {}, 0, nil
+local buttons, scroll, page, fresh = {}, 0, nil, true
 
 local function put(x, y, text, fg, bg, width)
   gpu.setBackground(bg or T.bg)
@@ -40,6 +40,7 @@ local function area(x1, x2, y, action) buttons[#buttons + 1] = { x1 = x1, x2 = x
 local function button(x, y, text, action)
   text = " " .. text .. " "
   put(x, y, text, T.white, T.accent, #text)
+  if x + #text <= w then put(x + #text, y, "", nil, nil, 1) end      -- the gap to the next button
   area(x, x + #text - 1, y, action)
   return x + #text + 1
 end
@@ -59,7 +60,7 @@ local function clear(y1, y2) for y = y1, y2 do line(y, "") end end
 ---------------------------------------------------------------- pages
 local mainPage, setupPage, editPage
 
-local function open(p) page, scroll = p, 0 end
+local function open(p) page, scroll, fresh = p, 0, true end
 
 -- Search list: type a part of the name, then click or press Enter.
 -- rows: { text, right, color, value }.  free = the typed text itself may be used.
@@ -255,7 +256,37 @@ function editPage(name)
   return p
 end
 
+-- The log: back = how many lines above the newest one. It stays put when new lines come.
+local back, seen = 0, 0
+local function drawLog(y, lines)
+  local new = (E.logged or 0) - seen
+  seen = seen + new
+  if back > 0 then back = back + new end
+  back = math.max(0, math.min(back, #E.log - lines))
+  for i = 1, lines do
+    local e = E.log[#E.log - lines + i - back]
+    line(y + i - 1, e and (" " .. e.time .. "  " .. e.text) or "")
+  end
+end
+
+local logPage = {}
+function logPage.draw()
+  title(("Log  (%d lines)"):format(#E.log))
+  local rows = h - 3
+  local x = button(2, 2, "Back", function() back = 0 open(mainPage) end)
+  x = button(x, 2, "Older", function() back = back + rows - 1 end)
+  x = button(x, 2, "Newer", function() back = back - rows + 1 end)
+  x = button(x, 2, "Newest", function() back = 0 end)
+  put(x, 2, back > 0 and back .. " lines back" or "mouse wheel scrolls", GRAY, nil, w - x + 1)
+  line(3, "")
+  drawLog(4, rows)
+end
+function logPage.wheel(by) back = back + by * 3 end
+
 mainPage = {}
+function mainPage.wheel(by, y)
+  if y and y >= h - 4 then back = back + by else scroll = math.max(0, scroll - by) end
+end
 function mainPage.draw()
   title("Bee manager" .. (E.paused and "  [PAUSED]" or ""))
   local x = button(2, 2, E.paused and "Start" or "Pause", function() E.pause(not E.paused) end)
@@ -272,6 +303,11 @@ function mainPage.draw()
   end
   if #E.apiaries == 0 then row(" " .. E.status, T.warn) end
   for _, e in ipairs(E.errors) do row("  ! " .. e, T.err) end
+  if E.chests and #E.apiaries > 0 then
+    for _, r in ipairs(E.robots) do
+      if not r.trash then row("  ! No trash can above or in front of the robot: extra drones pile up", T.err) end
+    end
+  end
   -- Many apiaries: one line for all, and only those that need attention.
   local many, listed, count = #E.apiaries > 8, 0, {}
   if many then
@@ -289,7 +325,7 @@ function mainPage.draw()
     listed = listed + 1
     if a.item and y <= last then area(1, w, y, function() if E.byName[a.item] then open(editPage(a.item)) end end) end
     row((" %s %s %s%s"):format(cut(a.name, 11), cut(a.state, 10),
-      a.bee and (a.bee .. " -> " .. a.item) or "-",
+      a.bee and (a.bee .. " -> " .. a.item .. (a.cards and "  [" .. E.cardText(a.cards) .. "]" or "")) or "-",
       a.state == "UNLOADING" and a.left and ("  (cycle ends in " .. a.left .. " s)") or ""),
       a.state == "WORKING" and GREEN or a.state == "PROBLEM" and T.err or T.warn)
     if a.note then row("    ! " .. a.note, T.err) end
@@ -318,11 +354,11 @@ function mainPage.draw()
   if #E.items == 0 then row(" Nothing yet. Press + Add.", T.warn) end
   while y <= last do row("") end
 
-  line(h - 4, " LOG", T.headerText, T.header)
-  for i = 1, 4 do
-    local e = E.log[#E.log - 4 + i]
-    line(h - 4 + i, e and (" " .. e.time .. "  " .. e.text) or "")
-  end
+  drawLog(h - 3, 4)
+  line(h - 4, " LOG" .. (back > 0 and ("  %d lines back"):format(back) or ""), T.headerText, T.header)
+  x = button(math.max(24, w - 27), h - 4, "Older", function() back = back + 4 end)
+  x = button(x, h - 4, "Newer", function() back = back - 4 end)
+  button(x, h - 4, "Open", function() open(logPage) end)
 end
 
 setupPage = {}
@@ -380,9 +416,11 @@ function setupPage.draw()
   if E.chests then
     setting("Drones to keep", tostring(c.keep_drones), "of each species in the chest; more go to the trash can next to the robot",
       numeric("keep_drones", "How many drones of each species to keep?", 1000))
+    setting("Upgrade cards", c.use_cards and "yes" or "no", "put cards from the chest in when a bee cannot work, take them out with her",
+      function() c.use_cards = not c.use_cards E.save() end)
     local trash = false
     for _, r in ipairs(E.robots) do trash = trash or r.trash end
-    put(2, y, trash and "Bees in the chest, trash can found" or "Bees in the chest, no trash can: extra drones stay in the chest",
+    put(2, y, trash and "Bees in the chest, trash can found" or "NO TRASH CAN above or in front of the robot: extra drones pile up",
       trash and GREEN or T.warn, nil, w - 2)
     y = y + 1
   else
@@ -404,6 +442,7 @@ while true do
   if computer.uptime() >= nextDraw then
     nextDraw = computer.uptime() + 1
     buttons = {}
+    if fresh then clear(2, h) fresh = false end    -- nothing of the last page may stay
     page.draw()
   end
   local ev
@@ -423,7 +462,7 @@ while true do
     page.paste(ev[3] or "")
     nextDraw = 0
   elseif ev[1] == "scroll" then
-    if page.wheel then page.wheel(ev[5] or 0) else scroll = math.max(0, scroll - (ev[5] or 0)) end
+    if page.wheel then page.wheel(ev[5] or 0, ev[4]) else scroll = math.max(0, scroll - (ev[5] or 0)) end
     nextDraw = 0
   elseif ev[1] == "refresh" then
     nextDraw = 0

@@ -11,7 +11,7 @@ local event     = require("event")
 local serial    = require("serialization")
 
 local PORT = 4477
-local QUEEN, DRONE, OLD_QUEEN, OLD_DRONE, EXTRA = 1, 2, 3, 4, 5      -- robot slots
+local QUEEN, DRONE, OLD_QUEEN, OLD_DRONE, EXTRA, CARDS = 1, 2, 3, 4, 5, 6   -- robot slots, cards from 6 on
 
 local function part(name)
   if not component.isAvailable(name) then error("this robot has no " .. name, 0) end
@@ -28,6 +28,7 @@ local function read(st)
   for _, kind in ipairs({ "princess", "queen", "drone" }) do
     if id:find("bee" .. kind, 1, true) then d.kind = kind end
   end
+  if id:find("metaitem.03", 1, true) then d.card = st.damage end      -- GregTech item number of an upgrade card
   local bee = st.individual
   if type(bee) == "table" then
     d.name, d.scanned, d.natural = bee.displayName, bee.isAnalyzed, bee.isNatural
@@ -158,7 +159,7 @@ end
 
 local commands = {}
 
-function commands.info() return { version = 2 } end
+function commands.info() return { version = 3 } end
 
 -- Walks ahead as long as every step touches an apiary and lists them all.
 local AUTOMATION = 32215                         -- damage value of the Automation Upgrade
@@ -197,18 +198,49 @@ function commands.survey()
   return { ok = true, sides = sides, interface = findInterface(), chest = findChest(), trash = findTrash() }
 end
 
+-- Throws away what the chest holds above `keep` drones of one species.
+-- drones: label -> { count, {slot, size}, ... }. At most 16 stacks a visit, the rest next time.
+local function balance(side, keep, drones, notes)
+  local trash, moves = findTrash(), 0
+  if not trash or describe(EXTRA) then return end
+  for label, d in pairs(drones) do
+    local extra, gone = d.count - keep, 0
+    for i = #d, 1, -1 do
+      if extra <= 0 or moves >= 16 then break end
+      moves = moves + 1
+      bot.select(EXTRA)
+      inv.suckFromSlot(side, d[i][1], math.min(extra, d[i][2]))
+      local held = bot.count(EXTRA)
+      if held > 0 then bot.drop(trash, held) end
+      local left = bot.count(EXTRA)
+      extra, gone = extra - held + left, gone + held - left
+      if left > 0 then                           -- back into the chest
+        bot.drop(side, 64)
+        notes[#notes + 1] = "the trash can does not take " .. label
+        return
+      end
+    end
+    if gone > 0 then notes[#notes + 1] = ("chest: %d extra %s to the trash"):format(gone, label) end
+  end
+end
+
 -- Which bees are in the chest, as short lines "Species|kinds": Forest|pd
-function commands.stock()
+function commands.stock(a)
   home()
   local side, size = findChest()
   if not side then return { bad = "no chest next to the robot" } end
-  local kinds, lines, length = {}, {}, 0
+  local kinds, lines, length, drones, notes, cards = {}, {}, 0, {}, {}, {}
   for slot = 1, size do
     local b = read(inv.getStackInSlot(side, slot))
     local species = b and b.kind ~= "other" and tostring(b.label):match("^(.*)%s+%S+$")
+    if b and b.card and b.card >= 32200 and b.card <= 32231 then cards[b.card] = (cards[b.card] or 0) + b.size end
     if species then
       local letter = b.kind:sub(1, 1)
       if not (kinds[species] or ""):find(letter) then kinds[species] = (kinds[species] or "") .. letter end
+      if b.kind == "drone" and b.species == b.hidden then
+        local d = drones[b.label] or { count = 0 }
+        drones[b.label], d.count, d[#d + 1] = d, d.count + b.size, { slot, b.size }
+      end
     end
   end
   for species, k in pairs(kinds) do
@@ -216,7 +248,97 @@ function commands.stock()
     if length > 7000 then break end              -- a radio message holds 8 KB
     lines[#lines + 1] = species .. "|" .. k
   end
-  return { ok = true, stock = lines }
+  if a.keep then balance(side, a.keep, drones, notes) end
+  return { ok = true, stock = lines, notes = notes, trash = findTrash(), cards = cards }
+end
+
+---------------------------------------------------------------- upgrade cards
+local function put(side, slot, count)
+  bot.select(slot)
+  local n = keeper.addIndustrialUpgrade(side, count) or 0
+  -- OpenComputers leaves an empty stack behind that would block the slot; moving it removes it
+  if bot.count(slot) == 0 then
+    for i = CARDS, bot.inventorySize() do
+      if i ~= slot and not describe(i) then bot.transferTo(i, 1) break end
+    end
+  end
+  return n
+end
+
+-- take, put: lists of { card, count }. hold: { card, count } to carry for later steps.
+-- look: tell what sits in the queen slot. Cards that are left over go back to the chest.
+function commands.cards(a)
+  local function tidy()
+    home()
+    local side = findChest()
+    for slot = CARDS, bot.inventorySize() do
+      if side and bot.count(slot) > 0 then bot.select(slot) bot.drop(side, 64) end
+    end
+  end
+  local slots, placed, reply = {}, {}, { ok = true }
+  local wanted = {}
+  for _, c in ipairs(a.put or {}) do wanted[#wanted + 1] = c end
+  if a.hold then wanted[#wanted + 1] = a.hold end
+  -- old cards first: the same ones may be needed again
+  if a.take and #a.take > 0 then
+    go(a.pos)
+    for _, c in ipairs(a.take) do
+      for i = 1, 4 do
+        local st = keeper.getIndustrialUpgrade(a.side, i)
+        if type(st) == "table" and st.damage == c[1] then
+          for slot = CARDS, bot.inventorySize() do
+            if not describe(slot) then
+              bot.select(slot)
+              keeper.removeIndustrialUpgrade(a.side, i, c[2])
+              break
+            end
+          end
+          break
+        end
+      end
+    end
+  end
+  if #wanted > 0 then
+    tidy()
+    local side, size = findChest()
+    if not side then return { bad = "no chest next to the robot" } end
+    for i, c in ipairs(wanted) do
+      local into = CARDS + i - 1
+      slots[i] = into
+      bot.select(into)
+      for slot = 1, size do
+        if bot.count(into) >= c[2] then break end
+        local b = read(inv.getStackInSlot(side, slot))
+        if b and b.card == c[1] then inv.suckFromSlot(side, slot, c[2] - bot.count(into)) end
+      end
+    end
+  end
+  go(a.pos)
+  for i, c in ipairs(a.put or {}) do
+    if bot.count(slots[i]) > 0 then placed[#placed + 1] = { c[1], put(a.side, slots[i], c[2]) } end
+  end
+  if a.look and not describe(OLD_QUEEN) then
+    swap("swapQueen", a.side, OLD_QUEEN)
+    local q = describe(OLD_QUEEN)
+    reply.queen = q and q.kind
+    swap("swapQueen", a.side, OLD_QUEEN)
+  end
+  reply.placed, reply.free = placed, 0
+  for i = 1, 4 do
+    if type(keeper.getIndustrialUpgrade(a.side, i)) ~= "table" then reply.free = reply.free + 1 end
+  end
+  if not a.hold then pcall(tidy) end
+  return reply
+end
+
+-- One more of the card the robot carries.
+function commands.more(a)
+  go(a.pos)
+  for slot = CARDS, bot.inventorySize() do
+    local b = bot.count(slot) > 0 and describe(slot)
+    if b and b.card == a.card then return { ok = put(a.side, slot, 1) == 1 } end
+  end
+  return { ok = false }
 end
 
 -- Take the best pure pair out of the chest: princess to slot 1, drone to slot 2.
