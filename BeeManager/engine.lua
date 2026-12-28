@@ -21,7 +21,7 @@ local DEFAULTS = { resume = 90, rotate_minutes = 0, warn_minutes = 30, use_queen
                    me = "", database = "", robots = {} }
 
 local E = { apiaries = {}, items = {}, log = {}, errors = {}, robots = {}, bees = {}, targets = {},
-            cfg = {}, blocked = {}, trusted = {}, fits = {}, clock = 0, paused = false, status = "Starting" }
+            cfg = {}, blocked = {}, trusted = {}, fits = {}, sleeping = {}, clock = 0, paused = false, status = "Starting" }
 E.DEFAULTS = DEFAULTS
 
 ---------------------------------------------------------------- helpers
@@ -492,6 +492,71 @@ local function isNight()
   return time < 5.5 or time > 18.5
 end
 
+-- What a bee needs by default, from beedb.txt. Two mods can use one name: then a list of two.
+-- { t = {lowest, highest}, h = {lowest, highest}, time = "D"/"N"/"B", rain, cave, flower }
+local TEMPERATURE = { "icy", "cold", "normal", "warm", "hot", "hellish" }
+local HUMIDITY = { [0] = "arid", "normal", "damp" }
+local wants = {}
+function E.wants(bee)
+  local key = bee:lower()
+  if wants[key] then return wants[key] end
+  local list = {}
+  local file = io.open("/apps/BeeManager/beedb.txt", "r")
+  if file then
+    for l in file:lines() do
+      local name, text = l:match("^(.-)|.-|.-|(.*)$")
+      if name and name:lower() == key then
+        for t1, t2, h1, h2, time, rest, flower in text:gmatch("t(%d)(%d) h(%d)(%d) ([DNB])(%a*) f:([^;]+)") do
+          list[#list + 1] = { t = { tonumber(t1), tonumber(t2) }, h = { tonumber(h1), tonumber(h2) }, time = time,
+            rain = rest:find("r") ~= nil, cave = rest:find("c") ~= nil, flower = flower }
+        end
+        break
+      end
+    end
+    file:close()
+  end
+  wants[key] = list
+  return list
+end
+
+function E.wantsText(bee)
+  local t = {}
+  for _, w in ipairs(E.wants(bee)) do
+    local function range(r, names, low, high, what)
+      if r[1] <= low and r[2] >= high then return "any " .. what end
+      return names[r[1]] .. (r[1] < r[2] and "-" .. names[r[2]] or "") .. " " .. what
+    end
+    t[#t + 1] = ("%s, %s, %s, near %s%s%s"):format(range(w.t, TEMPERATURE, 1, 6, "climate"), range(w.h, HUMIDITY, 0, 2, "humidity"),
+      w.time == "B" and "day and night" or w.time == "N" and "NIGHT ONLY" or "day", w.flower,
+      w.rain and ", flies in rain" or "", w.cave and ", needs no sky" or "")
+  end
+  return table.concat(t, "  or  ")
+end
+
+-- The climate a biome card makes, wherever the apiary stands: temperature, humidity
+local BIOME = { [CARD.plains] = { 3, 1 }, [CARD.ocean] = { 3, 1 }, [CARD.winter] = { 2, 1 }, [CARD.jungle] = { 4, 2 },
+  [CARD.desert] = { 5, 0 }, [CARD.hell] = { 6, 0 } }
+local function mayHelp(bee, id)
+  local list = E.wants(bee)
+  if #list == 0 then return true end
+  for _, w in ipairs(list) do
+    local b = BIOME[id]
+    if b and b[1] >= w.t[1] and b[1] <= w.t[2] and b[2] >= w.h[1] and b[2] <= w.h[2] or id == CARD.pollen
+      or id == CARD.light and w.time == "D" or id == CARD.unlight and w.time == "N"
+      or id == CARD.seal and not w.rain or id == CARD.sky and not w.cave
+      or id == CARD.heater and w.t[1] > 1 and w.t[1] < 6 or id == CARD.cooler and w.t[2] < 5
+      or id == CARD.humidifier and w.h[1] > 0 or id == CARD.dryer and w.h[2] < 2 then return true end
+  end
+  return false
+end
+
+-- True when every bee of this name sleeps at this hour.
+local function asleep(bee)
+  local list, awake = E.wants(bee), isNight() and "N" or "D"
+  for _, w in ipairs(list) do if w.time == "B" or w.time == awake then return false end end
+  return #list > 0
+end
+
 local function useCards(a) return a.robot.chest and E.cfg.use_cards and (a.cards or next(a.robot.cards or {})) end
 
 -- Changes the cards of an apiary from a.cards to `list`. True when all of them went in.
@@ -521,8 +586,9 @@ local function prepareCards(a)
   if #list == 0 and not have[CARD.light] and not have[CARD.unlight] and not have[CARD.seal] then return end
   local r = ask(a.robot, "cards", { side = a.side, pos = a.pos })
   if not r.ok then return end
-  for _, id in ipairs({ known.time or CARD.light, CARD.seal }) do
-    if #list < r.free and (have[id] or 0) > 0 then list[#list + 1] = { id, 1 } end
+  local time = known.time or (mayHelp(a.bee, CARD.light) and CARD.light or CARD.unlight)
+  for _, id in ipairs({ time, CARD.seal }) do
+    if #list < r.free and (id == known.time or mayHelp(a.bee, id)) and (have[id] or 0) > 0 then list[#list + 1] = { id, 1 } end
   end
   if #list == 0 then return end
   local ok, reply = setCards(a, list)
@@ -577,18 +643,22 @@ local function fit(a)
       end
       return false
     end
+    -- first only what fits the bee's default genes, then everything: her line may have been bred
+    local expected = true
     local function owned(names)
       local t = {}
-      for _, name in ipairs(names) do if (have[CARD[name]] or 0) > 0 then t[#t + 1] = CARD[name] end end
+      for _, name in ipairs(names) do
+        if (have[CARD[name]] or 0) > 0 and (not expected or mayHelp(a.bee, CARD[name])) then t[#t + 1] = CARD[name] end
+      end
       return t
     end
-    local single = owned(isNight() and { "light", "pollen", "sky", "seal", "unlight" } or { "unlight", "pollen", "sky", "seal", "light" })
-    local biomes, ladders = owned({ "plains", "jungle", "desert", "ocean", "winter", "hell" }), owned({ "heater", "cooler", "humidifier", "dryer" })
-    local function climate(with)
-      for _, id in ipairs(biomes) do if try({ id, with }) then return true end end
-      for _, id in ipairs(ladders) do if try({ with }, id) then return true end end
-    end
     local function search()
+      local single = owned(isNight() and { "light", "pollen", "sky", "seal", "unlight" } or { "unlight", "pollen", "sky", "seal", "light" })
+      local biomes, ladders = owned({ "plains", "jungle", "desert", "ocean", "winter", "hell" }), owned({ "heater", "cooler", "humidifier", "dryer" })
+      local function climate(with)
+        for _, id in ipairs(biomes) do if try({ id, with }) then return true end end
+        for _, id in ipairs(ladders) do if try({ with }, id) then return true end end
+      end
       for _, id in ipairs(single) do if try({ id }) then return true end end
       if climate() then return true end
       if free < 2 then return false end
@@ -597,7 +667,27 @@ local function fit(a)
       end
       for _, id in ipairs(single) do if climate(id) then return true end end
     end
-    if starts() or search() then
+    local good = starts()
+    if not good and asleep(a.bee) then
+      local card = isNight() and CARD.light or CARD.unlight
+      good = (have[card] or 0) > 0 and try({ card })
+      local first = E.sleeping[a.bee] or E.clock
+      E.sleeping[a.bee] = first
+      -- One slot cannot wake her and fix the rest. After a whole day without luck try it anyway.
+      if not good and free < 2 and E.clock - first < 1300 then
+        result = "asleep"
+        say(("%s: %s sleeps by %s, trying later"):format(a.name, a.bee, isNight() and "night" or "day"))
+        ask(a.robot, "stash")
+        return true
+      end
+    end
+    E.sleeping[a.bee] = nil
+    if not good then good = search() end
+    if not good and #E.wants(a.bee) > 0 then
+      expected = false
+      good = search()
+    end
+    if good then
       local needs, time = {}, nil
       for _, c in ipairs(a.cards or {}) do
         if c[1] == CARD.light or c[1] == CARD.unlight then time = c[1]
@@ -774,7 +864,7 @@ local function work(a)
       if E.clock - idle > (a.waited and 700 or math.max(12, pace(2.5))) then
         if not useCards(a) then return "stopped" end
         local result = fit(a)
-        if result == "stopped" then return result end
+        if result == "stopped" or result == "asleep" then return result end
         a.state, idle = "WORKING", nil
         if result == "wait" then idle = E.clock end
       end
@@ -823,6 +913,8 @@ local function apiaryLoop(a)
     if result == "stopped" and a.found ~= "" then
       say(("%s: %s does not work here: flowers, climate, power, full output?"):format(a.name, bee))
       E.blocked[bee] = E.clock + 600
+    elseif result == "asleep" then
+      E.blocked[bee] = E.clock + 300
     end
 
     local nextItem, nextBee = pick(a)

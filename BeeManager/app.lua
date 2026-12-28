@@ -161,7 +161,7 @@ local function pickBee(heading, done, back)
   local file = io.open(HOME .. "beedb.txt", "r")
   if file then
     for l in file:lines() do
-      local name, mod, made = l:match("^(.-)|(.-)|(.*)$")
+      local name, mod, made = l:match("^(.-)|(.-)|(.-)|")
       if name then combs[name:lower()] = { name = name, mod = mod, made = made } end
     end
     file:close()
@@ -247,9 +247,11 @@ function editPage(name)
     end)
     put(2, 8, "Bees that make it:", T.headerText, nil, w - 2)
     for i, bee in ipairs(it.bees) do
-      if 8 + i <= h then
-        put(2, 8 + i, bee, nil, nil, 40)
-        button(44, 8 + i, "Remove", function() E.removeBee(bee, name) saveAndShow(name) end)
+      local y = 7 + 2 * i
+      if y <= h then
+        put(2, y, bee, nil, nil, 40)
+        put(4, y + 1, E.wantsText(bee), GRAY, nil, w - 4)
+        button(44, y, "Remove", function() E.removeBee(bee, name) saveAndShow(name) end)
       end
     end
   end

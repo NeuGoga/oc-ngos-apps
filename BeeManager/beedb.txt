@@ -1,454 +1,454 @@
-Abandoned|Magic Bees|Forgotten Comb
-Abnormal|Extra Bees|
-Absolute|Extra Bees|Glacial Comb
-Abyssal|Extra Bees|Shadow Comb
-aCentauri|GregTech|Centauri Comb
-Acidic|Extra Bees|Brimstone Comb
-Aer|Magic Bees|
-Agrarian|Forestry|Wheaten Comb
-Aiolic|Magic Bees|
-Air|GregTech|Infused Air Comb
-Alfheim|Magic Bees|Otherworldy Comb
-Aluminium|GregTech|Slag Comb, Aluminium Comb, Bauxite Comb
-Aluminum|Magic Bees|
-Amber|Extra Bees|Orange Tinted Comb
-Americium|GregTech|Americium Comb
-Amped|Magic Bees|
-Ancient|Extra Bees|Old Comb
-Apatine|Magic Bees|
-Apatite|GregTech|Apatite Comb
-Aqua|Magic Bees|
-Aqueous|Magic Bees|
-Arcane|Magic Bees|Occult Comb
-Arcane Shard|GregTech|Arcane Shard Comb
-Ardite|Magic Bees|
-Argentum|Magic Bees|
-Argon|GregTech|Argon Comb
-Arid|Extra Bees|Barren Comb
-Arsenic|GregTech|Slag Comb, Arsenic Comb
-Ash|GregTech|Ash Comb
-Ashen|Extra Bees|Light Gray Tinted Comb
-Astral Silver|GregTech|Silver Comb, Astral Silver Comb
-Attuned|Magic Bees|Mundane Comb
-Auric|Magic Bees|
-Austere|Forestry|Parched Comb, Powdery Comb
-Avenging|Forestry|Irradiated Comb
-Aware|Magic Bees|
-Azure|Extra Bees|Light Blue Tinted Comb
-Barnarda|GregTech|Barnarda Comb
-BarnardaC|GregTech|Barnarda Comb
-BarnardaE|GregTech|Barnarda Comb
-BarnardaF|GregTech|Barnarda Comb
-Barren|Extra Bees|Barren Comb
-Batty|Magic Bees|Furtive Comb
-Bedrockium|GregTech|Slag Comb, Bedrockium Comb
-Beefy|Magic Bees|Furtive Comb
-Big Bad|Magic Bees|Furtive Comb
-Black Plutonium|GregTech|Space Comb, Black Plutonium Comb
-Bleached|Extra Bees|White Tinted Comb
-Blizzy|Magic Bees|
-Blooming|Extra Bees|
-Blossom|Magic Bees|Mundane Comb, Transmuting Comb
-Blutonium|Extra Bees|Barren Comb, Blutonium Comb
-Boggy|Forestry|Mossy Comb
-Botanic|Magic Bees|Mundane Comb, Transmuting Comb
-Bovine|Extra Bees|Milky Comb
-Brainy|Magic Bees|Furtive Comb
-Bronzed|Magic Bees|
-Caelestis|GregTech|Caelestis Red Comb, Caelestis Blue Comb, Caelestis Green Comb
-Caffeinated|Extra Bees|Caffeinated Comb
-Callisto|GregTech|Jupiter Comb
-Callisto Ice|GregTech|Space Comb, Callisto Ice Comb
-Carbon|Magic Bees|
-Catty|Magic Bees|Furtive Comb
-Caustic|Extra Bees|Brimstone Comb
-Celebratory|Extra Bees|
-Centauri|GregTech|Centauri Comb
-Ceres|GregTech|Jupiter Comb
-Certus|GregTech|Stone Comb, Certus Comb
-Chad|Extra Bees|Milky Comb
-Chaos|GregTech|Infused Perditio Comb
-Chaotic|Magic Bees|
-Charmed|Magic Bees|Otherworldy Comb
-Chrome|GregTech|Slag Comb, Chrome Comb, Magnesium Comb
-Clay|GregTech|
-Coal|GregTech|Lignite Comb, Coal Comb
-Cobalt|Magic Bees|
-Common|Forestry|Honey Comb
-Conductive Iron|GregTech|Conductive Iron Comb
-Coolant|GregTech|Coolant Comb
-Copper|GregTech|Slag Comb, Copper Comb, Gold Comb
-Corroded|Extra Bees|Rocky Comb, Copper Comb
-Corrosive|Extra Bees|
-Cosmic Neutronium|GregTech|Cosmic Neutronium Comb
-Creepy|Extra Bees|Barren Comb
-Crumbling|Magic Bees|Transmuting Comb
-Cryolite|GregTech|Slag Comb, Cryolite Comb, Silver Comb
-Cryotheum|GregTech|Blizz Comb, Cryotheum Comb
-Cultivated|Forestry|Honey Comb
-Cuprum|Magic Bees|
-Cyanite|Extra Bees|Barren Comb, Cyanite Comb
-D-O-B|GregTech|
-Damp|Extra Bees|
-Dante|Magic Bees|Furtive Comb, Molten Comb
-Dark Steel|GregTech|Dark Steel Comb
-Darkened|Extra Bees|Shadow Comb
-Decaying|Extra Bees|Barren Comb, Rotten Comb
-Decomposing|Extra Bees|Barren Comb, Decomposed Comb
-Deimos|GregTech|Mars Comb
-Demonic|Forestry|Simmering Comb
-Desh|GregTech|Space Comb, Desh Comb
-Desolate|Extra Bees|Barren Comb
-Destabilized|Magic Bees|Occult Comb
-Diamandi|Magic Bees|
-Diamond|Extra Bees|Rocky Comb, Diamond Comb
-Diligent|Forestry|Stringy Comb
-Distilled|Extra Bees|Old Comb
-Doctoral|Magic Bees|
-Draconic|Magic Bees|
-Dragon Blood|GT++|Dragonblood Comb
-Dragon Essence|GregTech|Dragon Essence Comb
-Drake|GregTech|Draconium Comb, Awakened Draconium Comb
-Dreaming|Magic Bees|Soul Comb
-Earth|GregTech|Infused Terra Comb
-Earthen|Magic Bees|
-Ebony|Extra Bees|Black Tinted Comb
-Ecstatic|Extra Bees|Energetic Comb, Static Comb
-Ectoplasma|GregTech|Ectoplasma Comb
-Edenic|Forestry|Silky Comb
-Elastic|Extra Bees|Amber Comb, Latex Comb
-Eldritch|Magic Bees|Mundane Comb
-Electrical Steel|GregTech|Electrical Steel Comb
-Electrotine|GregTech|Slag Comb, Electrotine Comb, Redstone Comb
-Electrum|Magic Bees|
-Elven|GregTech|Elven Comb
-Embittered|Extra Bees|
-Emerald|Extra Bees|Rocky Comb, Emerald Comb
-Empowering|Magic Bees|
-Enceladus|GregTech|Saturn Comb
-Enchanted|Magic Bees|Otherworldy Comb
-End Dust|GregTech|End Dust Comb
-Endearing|Magic Bees|
-Ender|Forestry|Mysterious Comb
-Ender Shard|GregTech|Ender Shard Comb
-Enderium|GregTech|Slag Comb, Enderium Comb, Chrome Comb
-Enderman Head|GregTech|Enderman Comb
-Endium|GregTech|Endium Comb
-Energetic|Extra Bees|Energetic Comb
-Energetic Alloy|GregTech|Energetic Alloy Comb
-Energy|GregTech|Energy Comb
-Esmeraldi|Magic Bees|
-Esoteric|Magic Bees|Occult Comb
-Essence|Magic Bees|
-Essentia|Magic Bees|
-Ethereal|Magic Bees|Occult Comb, Otherworldy Comb
-Europa|GregTech|Jupiter Comb
-Europium|GregTech|Europium Comb
-Excited|Extra Bees|Energetic Comb
-Exotic|Forestry|Silky Comb
-Farmed|Extra Bees|Seedy Comb
-Farmerly|Forestry|Wheaten Comb
-Fermented|Extra Bees|Alcoholic Comb
-Ferrous|Magic Bees|
-Fertilizer|GregTech|
-Fiendish|Forestry|Simmering Comb
-Fire|GregTech|Infused Ignis Comb
-Fire Essence|GregTech|Fire Essence Comb
-Firestone|GregTech|Stone Comb, Firestone Comb
-Firey|Magic Bees|
-Floral|Magic Bees|Mundane Comb, Transmuting Comb
-Fluix|GregTech|Stone Comb, Fluix Comb
-Fluorine|GregTech|Fluorine Comb, Oxygen Comb
-Flux|Magic Bees|
-Fluxed|Magic Bees|
-Force|GT++|Stone Comb, Salt Comb, Force Comb
-Forest|Forestry|Honey Comb
-Forlorn|Magic Bees|Forgotten Comb
-Fossilised|Extra Bees|Old Comb, Fossilised Comb
-Frigid|Extra Bees|
-Frugal|Forestry|Parched Comb
-Fruity|Extra Bees|Fruity Comb
-Fruticic|Magic Bees|
-Fuchsia|Extra Bees|Magenta Tinted Comb
-Fulguric|Magic Bees|
-Fungal|Extra Bees|Fungal Comb
-Furious|Extra Bees|
-Gaia Spirit|GregTech|Gaia Spirit Comb
-Galvanized|Extra Bees|Rocky Comb, Zinc Comb
-Ganymede|GregTech|Jupiter Comb
-Gelid|Magic Bees|
-Ghastly|Magic Bees|Furtive Comb
-Glacial|Forestry|Frozen Comb
-Glacic|Magic Bees|
-Glittering|Extra Bees|Rocky Comb, Golden Comb
-Glowering|Extra Bees|Glowing Comb
-Glowstone|GregTech|
-Glutinous|Extra Bees|
-Gnawing|Extra Bees|Barren Comb, Dusty Comb
-Gold|GregTech|Slag Comb, Gold Comb, Nickel Comb
-Grounded|Magic Bees|
-Growing|Extra Bees|
-Hateful|Magic Bees|Molten Comb
-Haumea|GregTech|Haumea Comb
-Hazardous|Extra Bees|Unstable Comb
-Helium|GregTech|Helium Comb
-Hermitic|Forestry|Mellow Comb
-Heroic|Forestry|Cocoa Comb
-Hydra|GregTech|Salis Mundus Comb, Hydra Comb
-Hydrogen|GregTech|Hydrogen Comb, Nitrogen Comb
-Icy|Forestry|Frozen Comb
-Igneous|Magic Bees|
-Ignis|Magic Bees|
-Imperial|Forestry|Dripping Comb
-Impregnable|Extra Bees|Rocky Comb, Titanium Comb
-Indigo|Extra Bees|Purple Tinted Comb
-Indium|GregTech|Indium Comb, Netherite Comb
-Industrious|Forestry|Stringy Comb
-Infectious|Extra Bees|
-Infernal|Magic Bees|Molten Comb
-Infinity|GregTech|Infinity Comb
-Infinity Catalyst|GregTech|Infinity Catalyst Comb
-Infused Gold|GregTech|Gold Comb, Infused Gold Comb
-Invar|Magic Bees|
-Invincible|Extra Bees|Rocky Comb, Tungsten Comb
-Invisible|Magic Bees|Mundane Comb
-Io|GregTech|Jupiter Comb
-Iridium|GregTech|Slag Comb, Iridium Comb, Osmium Comb, Palladium Comb
-Iron|GregTech|Slag Comb, Iron Comb, Tin Comb
-Jaded|Extra Bees|Purple Tinted Comb
-Jaegermeister|GregTech|
-Jupiter|GregTech|Jupiter Comb
-Kevlar|GregTech|Kevlar Comb
-Krypton|GregTech|Krypton Comb
-Lapis|Extra Bees|Rocky Comb, Lapis Comb
-Lapotron|GregTech|Lapis Comb, Energy Comb, Lapotron Comb
-Lavender|Extra Bees|Pink Tinted Comb
-Lead|GregTech|Slag Comb, Lead Comb, Sulfur Comb
-Leaden|Extra Bees|Rocky Comb, Leaden Comb
-Ledox|GregTech|Space Comb, Ledox Comb
-Leporine|Forestry|Silky Comb
-Lich|GregTech|Salis Mundus Comb, Lich Comb
-Lime|Extra Bees|Lime Green Tinted Comb
-Lithium|GregTech|Slag Comb, Lithium Comb, Salt Comb
-Lordly|Magic Bees|
-Lumius|Magic Bees|Occult Comb
-Lustered|Extra Bees|Rocky Comb, Nickel Comb
-Lutetium|GregTech|Lutetium Comb
-Lux|Magic Bees|Occult Comb
-M-M-M|GregTech|
-Machinist|GregTech|Machinist Comb
-Majestic|Forestry|Dripping Comb
-MakeMake|GregTech|Makemake Comb
-Malicious|Extra Bees|
-Manasteel|GregTech|Manasteel Comb
-Manganese|GregTech|Slag Comb, Manganese Comb, Iron Comb
-Manyullyn|Magic Bees|
-Maroon|Extra Bees|Red Tinted Comb
-Mars|GregTech|Mars Comb
-Marshy|Forestry|Mossy Comb
-Meadows|Forestry|Honey Comb
-Mechanic's|GregTech|
-Mercury|GregTech|Mercury Comb
-Merry|Forestry|Frozen Comb
-Meteoric Iron|GregTech|Space Comb, Meteoric Iron Comb
-Mica|GregTech|Mica Comb
-Minium|Magic Bees|Occult Comb
-Miranda|GregTech|Uranus Comb
-Miry|Forestry|Mossy Comb
-Mithril|GregTech|Platinum Comb, Mithril Comb
-Modest|Forestry|Parched Comb
-Monastic|Forestry|Wheaten Comb, Mellow Comb
-Moon|GregTech|Moon Comb
-Mutable|Magic Bees|Transmuting Comb
-Mysterious|Magic Bees|Occult Comb
-Mysterious Crystal|GregTech|Space Comb, Mysterious Crystal Comb
-Mystical|Extra Bees|
-Mytryl|GregTech|Space Comb, Mytryl Comb
-Naga|GregTech|Salis Mundus Comb, Naga Comb
-Nameless|Magic Bees|Forgotten Comb
-Naquadah|GregTech|Slag Comb, Naquadah Comb
-Naquadria|GregTech|Slag Comb, Naquadah Comb, Naquadria Comb
-Natural|Extra Bees|Green Tinted Comb
-Neighsayer|Magic Bees|Furtive Comb
-Neodymium|GregTech|Rare Earth Comb, Neodymium Comb
-Neon|GregTech|Neon Comb
-Neptune|GregTech|Neptune Comb
-Nether Shard|GregTech|Nether Shard Comb
-Neutronium|GregTech|Neutronium Comb
-Nexus|Magic Bees|
-Nickel|GregTech|Slag Comb, Nickel Comb, Platinum Comb
-Nitrogen|GregTech|Nitrogen Comb, Fluorine Comb
-Noble|Forestry|Dripping Comb
-Nuclear|Extra Bees|Barren Comb
-Oberon|GregTech|Uranus Comb
-Oblivion|Magic Bees|Forgotten Comb
-Ocean|Extra Bees|Damp Comb
-Oil|GregTech|Oil Comb
-Oily|Extra Bees|Old Comb, Oily Comb
-Olivine|GregTech|Stone Comb, Olivine Comb, Magnesium Comb
-Order|GregTech|Infused Ordo Comb
-Ordered|Magic Bees|
-Oriharukon|GregTech|Space Comb, Oriharukon Comb
-Osmium|GregTech|Slag Comb, Osmium Comb, Iridium Comb
-Oxygen|GregTech|Oxygen Comb, Hydrogen Comb
-Peat|GregTech|Lignite Comb
-Phantasmal|Forestry|Mysterious Comb
-Phobos|GregTech|Mars Comb
-Phosphorus|GregTech|Phosphorus Comb
-Platinum|GregTech|Slag Comb, Platinum Comb, Iridium Comb
-Plumbum|Magic Bees|
-Pluto|GregTech|Pluto Comb
-Plutonium|GregTech|Slag Comb, Lead Comb, Plutonium Comb
-Porcine|Magic Bees|Furtive Comb
-Poultry|Magic Bees|Furtive Comb
-Prehistoric|Extra Bees|Old Comb
-Primeval|Extra Bees|Old Comb
-Prismatic|GregTech|Prismatic Comb
-Proteus|GregTech|Neptune Comb
-Prussian|Extra Bees|Blue Tinted Comb
-Pulsating Iron|GregTech|Pulsating Iron Comb
-Pupil|Magic Bees|
-Pure|Magic Bees|Soul Comb
-Pyro|Magic Bees|Furtive Comb, Molten Comb
-Pyrotheum|GregTech|Energy Comb, Pyrotheum Comb
-Quantium|GregTech|Space Comb, Quantium Comb
-Quantum|Extra Bees|Certus Comb, Shimmering Comb
-Quicksilver|GregTech|Quicksilver Comb
-Quintessential|Magic Bees|
-Radioactive|Extra Bees|Barren Comb, Radioactive Comb
-Rare Earth|GregTech|Rare Earth Comb, Refined Rare Earth Comb
-Ravening|Magic Bees|
-Reanimus|GregTech|
-Red Alloy|GregTech|Red Alloy Comb
-Red Garnet|GregTech|Stone Comb, Red Garnet Comb, Pyrope Comb
-Redstone|GregTech|Stone Comb, Redstone Comb, Rare Earth Comb
-Redstone Alloy|GregTech|Redstone Alloy Comb
-Refined|Extra Bees|Oily Comb, Petroleum Comb
-Rejuvenating|Magic Bees|
-Relic|Extra Bees|Old Comb
-Resilient|Extra Bees|Rocky Comb
-Resinous|Extra Bees|Old Comb, Amber Comb
-Ripening|Extra Bees|Fruity Comb
-River|Extra Bees|Damp Comb, Clay Comb
-Robust|Extra Bees|Rocky Comb
-Rockin'|Magic Bees|
-Rocky|Extra Bees|Rocky Comb
-Rooted|Magic Bees|Mundane Comb
-Ruby|Extra Bees|Rocky Comb, Ruby Comb
-Rune|GregTech|Rune Type 1 Comb, Rune Type 2 Comb
-Rural|Forestry|Wheaten Comb
-Rusty|Extra Bees|Rocky Comb, Iron Comb
-Saffron|Extra Bees|Yellow Tinted Comb
-Salis Mundus|GregTech|Salis Mundus Comb
-Salt|GregTech|Slag Comb, Salt Comb, Lithium Comb
-Sandwich|GregTech|
-Sapphire|Extra Bees|Rocky Comb, Sapphire Comb
-Saturn|GregTech|Saturn Comb
-Savant|Magic Bees|
-Scholarly|Magic Bees|
-Seaweed|GregTech|Seaweed Comb
-Secluded|Forestry|Mellow Comb
-Sepia|Extra Bees|Brown Tinted Comb
-Shadow Metal|GregTech|Shadow Metal Comb
-Shadowed|Extra Bees|Shadow Comb
-Sheepish|Magic Bees|Furtive Comb
-Shining|Extra Bees|Rocky Comb, Silver Comb
-Shocking|Magic Bees|
-Signalus|Magic Bees|Occult Comb
-Silicon|Magic Bees|
-Silver|GregTech|Slag Comb, Silver Comb, Sulfur Comb
-Silverfish|GregTech|Silverfish Comb
-Sinister|Forestry|Simmering Comb
-Skeletal|Extra Bees|Barren Comb, Bone Comb
-Skulking|Magic Bees|Furtive Comb
-Skystone|Magic Bees|
-Slate|Extra Bees|Gray Tinted Comb
-Slimeball|GregTech|Sticky Resin Comb
-Smouldering|Magic Bees|Furtive Comb, Molten Comb
-Snow Queen|GregTech|Salis Mundus Comb, Snow Queen Comb
-Sodden|Extra Bees|
-Solum|Magic Bees|
-Somnolent|Magic Bees|Soul Comb
-Sorcerous|Magic Bees|Mundane Comb
-Soul|Magic Bees|Soul Comb
-Space|GregTech|Space Comb
-Spatial|Extra Bees|Certus Comb
-Spectral|Forestry|Mysterious Comb
-Spidery|Magic Bees|Furtive Comb
-Spirit|Magic Bees|Soul Comb
-Spiteful|Magic Bees|Molten Comb
-Stained|Extra Bees|Damp Comb
-Stainless Steel|GregTech|Slag Comb, Steel Comb, Stainless Steel Comb, Chrome Comb
-Stannum|Magic Bees|
-Stardust|GregTech|Stardust Comb
-Steadfast|Forestry|Cocoa Comb
-Steel|GregTech|Slag Comb, Steel Comb, Iron Comb
-Sticky|Extra Bees|Mucous Comb
-Sticky Resin|GregTech|Sticky Resin Comb
-Sugary|Extra Bees|
-Sulfur|GregTech|Sulfur Comb, Pyrite Comb, Firestone Comb
-Sunnarium|GregTech|
-Supernatural|Magic Bees|Otherworldy Comb
-Sweetened|Extra Bees|
-Tainted|GregTech|Tainted Comb
-Tarnished|Extra Bees|Rocky Comb, Tin Comb
-Tarry|Extra Bees|Fossilised Comb, Tar Comb
-TCeti|GregTech|Tceti Comb
-TCetiE|GregTech|Tceti Comb
-Tea|GregTech|
-Terrasteel|GregTech|Terrasteel Comb
-Terrestric|Magic Bees|
-Thaumic Shards|GregTech|Thaumium Dust Comb, Thaumium Shard Comb
-Thauminite|GregTech|Thauminite Comb
-Thaumium Dust|GregTech|Thaumium Dust Comb
-Thorium|GregTech|Thorium Comb
-Thriving|Extra Bees|
-Timely|Magic Bees|
-Tin|GregTech|Slag Comb, Tin Comb, Zinc Comb
-Tipsy|Forestry|Frozen Comb
-Titan|GregTech|Saturn Comb
-Titanium|GregTech|Slag Comb, Titanium Comb, Almandine Comb
-Tolerant|Extra Bees|Rocky Comb
-Transmuting|Magic Bees|Transmuting Comb
-Tricky|Forestry|Honey Comb
-Trinium|GregTech|Trinium Comb, Quantium Comb
-Triton|GregTech|Neptune Comb
-Tropical|Forestry|Silky Comb
-Tungsten|GregTech|Slag Comb, Tungsten Comb, Molybdenum Comb
-Turquoise|Extra Bees|Cyan Tinted Comb
-Unknown Liquid|GregTech|Unknown Liquid Comb
-Unstable|Extra Bees|Barren Comb
-Unusual|Magic Bees|Mundane Comb
-Unweary|Forestry|Stringy Comb
-Ur Ghast|GregTech|Salis Mundus Comb, Ur Ghast Comb
-Uranium|GregTech|Slag Comb, Uranium Comb
-Uranus|GregTech|Uranus Comb
-Valiant|Forestry|Cocoa Comb
-Valuable|Extra Bees|Rocky Comb, Platinum Comb
-Vazbee|Magic Bees|Soul Comb, Transmuting Comb
-Vega|GregTech|Vega Comb
-VegaB|GregTech|Vega Comb
-Vengeful|Forestry|Irradiated Comb
-Venus|GregTech|Venus Comb
-Vibrant Alloy|GregTech|Vibrant Alloy Comb
-Vindictive|Forestry|Irradiated Comb
-Virulent|Extra Bees|Venomous Comb
-Vis|Magic Bees|
-Viscous|Extra Bees|
-Void|Magic Bees|
-Volcanic|Extra Bees|Blaze Comb
-Vortex|Magic Bees|
-Walrus|GregTech|Walrus Comb
-Water|Extra Bees|Damp Comb
-Watery|Magic Bees|
-Wight|Magic Bees|Soul Comb, Furtive Comb
-Windy|Magic Bees|
-Winsome|Magic Bees|Furtive Comb
-Wintry|Forestry|Frozen Comb
-Wispy|Magic Bees|
-Wither|GregTech|Nether Star Comb
-Withering|Magic Bees|
-Xenon|GregTech|Xenon Comb
-Yellorium|Extra Bees|Barren Comb, Yellorium Comb
-Yellow Garnet|GregTech|Stone Comb, Yellow Garnet Comb, Grossular Comb
-Zinc|GregTech|Slag Comb, Zinc Comb, Gallium Comb
+Abandoned|Magic Bees|Forgotten Comb|t24 h02 Bc f:dragon egg
+Abnormal|Extra Bees||t23 h11 B f:dragon egg
+Absolute|Extra Bees|Glacial Comb|t12 h02 D f:flowers (snow)
+Abyssal|Extra Bees|Shadow Comb|t66 h00 B f:flowers
+aCentauri|GregTech|Centauri Comb|t56 h00 Dr f:stone
+Acidic|Extra Bees|Brimstone Comb|t45 h22 D f:vines or fern
+Aer|Magic Bees||t33 h11 Dr f:Thaumcraft plant
+Agrarian|Forestry|Wheaten Comb|t33 h02 D f:wheat
+Aiolic|Magic Bees||t15 h11 Dr f:Ars Magica flower
+Air|GregTech|Infused Air Comb|t24 h22 Dr f:stone
+Alfheim|Magic Bees|Otherworldy Comb|t35 h02 Bc f:Botania flower
+Aluminium|GregTech|Slag Comb, Aluminium Comb, Bauxite Comb|t45 h00 D f:cactus
+Aluminum|Magic Bees||t33 h11 Bc f:flowers
+Amber|Extra Bees|Orange Tinted Comb|t33 h11 D f:flowers; t33 h11 D f:bookshelf
+Americium|GregTech|Americium Comb|t33 h11 N f:dragon egg
+Amped|Magic Bees||t15 h02 Brc f:flowers
+Ancient|Extra Bees|Old Comb|t33 h11 D f:flowers
+Apatine|Magic Bees||t33 h11 Bc f:flowers
+Apatite|GregTech|Apatite Comb|t44 h02 D f:stone
+Aqua|Magic Bees||t33 h02 Dr f:Thaumcraft plant
+Aqueous|Magic Bees||t33 h12 Drc f:Ars Magica flower
+Arcane|Magic Bees|Occult Comb|t15 h11 D f:flowers; t15 h02 B f:Ars Magica flower
+Arcane Shard|GregTech|Arcane Shard Comb|t24 h01 B f:bookshelf
+Ardite|Magic Bees||t55 h00 Bc f:flowers
+Argentum|Magic Bees||t33 h11 Bc f:flowers
+Argon|GregTech|Argon Comb|t13 h11 Nr f:flowers
+Arid|Extra Bees|Barren Comb|t56 h00 B f:dead bush
+Arsenic|GregTech|Slag Comb, Arsenic Comb|t24 h11 Dc f:vines or fern
+Ash|GregTech|Ash Comb|t55 h02 D f:wheat
+Ashen|Extra Bees|Light Gray Tinted Comb|t33 h11 D f:flowers
+Astral Silver|GregTech|Silver Comb, Astral Silver Comb|t24 h02 Brc f:stone
+Attuned|Magic Bees|Mundane Comb|t33 h11 D f:flowers
+Auric|Magic Bees||t33 h11 Bc f:flowers
+Austere|Forestry|Parched Comb, Powdery Comb|t35 h00 B f:cactus
+Avenging|Forestry|Irradiated Comb|t33 h11 D f:flowers
+Aware|Magic Bees||t33 h02 Dr f:flowers
+Azure|Extra Bees|Light Blue Tinted Comb|t33 h11 D f:flowers
+Barnarda|GregTech|Barnarda Comb|t46 h00 Dr f:stone
+BarnardaC|GregTech|Barnarda Comb|t46 h00 Dr f:stone
+BarnardaE|GregTech|Barnarda Comb|t46 h00 Dr f:stone
+BarnardaF|GregTech|Barnarda Comb|t46 h00 Dr f:stone
+Barren|Extra Bees|Barren Comb|t56 h00 B f:dead bush
+Batty|Magic Bees|Furtive Comb|t33 h11 B f:flowers
+Bedrockium|GregTech|Slag Comb, Bedrockium Comb|t55 h11 Dr f:flowers
+Beefy|Magic Bees|Furtive Comb|t33 h11 B f:flowers
+Big Bad|Magic Bees|Furtive Comb|t33 h11 Bc f:flowers
+Black Plutonium|GregTech|Space Comb, Black Plutonium Comb|t46 h00 Br f:stone
+Bleached|Extra Bees|White Tinted Comb|t33 h11 D f:flowers
+Blizzy|Magic Bees||t14 h02 Brc f:flowers (snow)
+Blooming|Extra Bees||t33 h11 D f:sapling
+Blossom|Magic Bees|Mundane Comb, Transmuting Comb|t24 h02 D f:Botania flower
+Blutonium|Extra Bees|Barren Comb, Blutonium Comb|t15 h02 Brc f:stone
+Boggy|Forestry|Mossy Comb|t24 h22 Br f:mushrooms
+Botanic|Magic Bees|Mundane Comb, Transmuting Comb|t24 h02 D f:Botania flower
+Bovine|Extra Bees|Milky Comb|t33 h11 D f:flowers
+Brainy|Magic Bees|Furtive Comb|t33 h11 B f:flowers
+Bronzed|Magic Bees||t33 h11 Bc f:flowers
+Caelestis|GregTech|Caelestis Red Comb, Caelestis Blue Comb, Caelestis Green Comb|t24 h02 B f:bookshelf
+Caffeinated|Extra Bees|Caffeinated Comb|t33 h11 D f:flowers
+Callisto|GregTech|Jupiter Comb|t12 h22 Nr f:stone
+Callisto Ice|GregTech|Space Comb, Callisto Ice Comb|t11 h11 Br f:stone
+Carbon|Magic Bees||t15 h02 Dr f:flowers
+Catty|Magic Bees|Furtive Comb|t26 h11 Bc f:flowers
+Caustic|Extra Bees|Brimstone Comb|t45 h22 D f:vines or fern
+Celebratory|Extra Bees||t13 h02 B f:flowers
+Centauri|GregTech|Centauri Comb|t56 h00 Dr f:stone
+Ceres|GregTech|Jupiter Comb|t46 h00 Nr f:stone
+Certus|GregTech|Stone Comb, Certus Comb|t33 h11 D f:nether wart; t33 h11 Bc f:flowers
+Chad|Extra Bees|Milky Comb|t16 h02 B f:flowers
+Chaos|GregTech|Infused Perditio Comb|t24 h11 Dr f:stone
+Chaotic|Magic Bees||t33 h11 D f:Thaumcraft plant
+Charmed|Magic Bees|Otherworldy Comb|t33 h11 B f:flowers
+Chrome|GregTech|Slag Comb, Chrome Comb, Magnesium Comb|t45 h00 D f:cactus
+Clay|GregTech||t33 h22 D f:flowers
+Coal|GregTech|Lignite Comb, Coal Comb|t13 h01 B f:cactus
+Cobalt|Magic Bees||t55 h00 Bc f:flowers
+Common|Forestry|Honey Comb|t33 h11 D f:flowers
+Conductive Iron|GregTech|Conductive Iron Comb|t44 h22 Dr f:flowers
+Coolant|GregTech|Coolant Comb|t23 h01 D f:flowers (snow)
+Copper|GregTech|Slag Comb, Copper Comb, Gold Comb|t13 h11 Dc f:vines or fern
+Corroded|Extra Bees|Rocky Comb, Copper Comb|t15 h02 Brc f:stone
+Corrosive|Extra Bees||t45 h22 D f:vines or fern
+Cosmic Neutronium|GregTech|Cosmic Neutronium Comb|t12 h22 Nr f:stone
+Creepy|Extra Bees|Barren Comb|t56 h00 Brc f:dead bush
+Crumbling|Magic Bees|Transmuting Comb|t35 h01 D f:flowers
+Cryolite|GregTech|Slag Comb, Cryolite Comb, Silver Comb|t24 h11 Dc f:vines or fern
+Cryotheum|GregTech|Blizz Comb, Cryotheum Comb|t66 h01 B f:flowers (snow)
+Cultivated|Forestry|Honey Comb|t33 h11 D f:flowers
+Cuprum|Magic Bees||t33 h11 Bc f:flowers
+Cyanite|Extra Bees|Barren Comb, Cyanite Comb|t15 h02 Brc f:stone
+D-O-B|GregTech||t33 h11 N f:dragon egg
+Damp|Extra Bees||t24 h22 D f:mushrooms
+Dante|Magic Bees|Furtive Comb, Molten Comb|t46 h02 Brc f:nether wart
+Dark Steel|GregTech|Dark Steel Comb|t22 h11 Dr f:flowers
+Darkened|Extra Bees|Shadow Comb|t66 h00 B f:flowers
+Decaying|Extra Bees|Barren Comb, Rotten Comb|t56 h00 Brc f:dead bush
+Decomposing|Extra Bees|Barren Comb, Decomposed Comb|t56 h00 B f:dead bush
+Deimos|GregTech|Mars Comb|t46 h22 Nr f:stone
+Demonic|Forestry|Simmering Comb|t46 h00 B f:nether wart
+Desh|GregTech|Space Comb, Desh Comb|t35 h00 Br f:stone
+Desolate|Extra Bees|Barren Comb|t56 h00 B f:dead bush
+Destabilized|Magic Bees|Occult Comb|t15 h02 Dr f:flowers
+Diamandi|Magic Bees||t33 h11 Bc f:flowers
+Diamond|Extra Bees|Rocky Comb, Diamond Comb|t15 h02 Brc f:stone; t55 h11 D f:nether wart
+Diligent|Forestry|Stringy Comb|t33 h11 D f:flowers
+Distilled|Extra Bees|Old Comb|t33 h11 D f:flowers
+Doctoral|Magic Bees||t16 h02 Br f:flowers
+Draconic|Magic Bees||t24 h02 Bc f:dragon egg
+Dragon Blood|GT++|Dragonblood Comb|t16 h02 Br f:dragon egg
+Dragon Essence|GregTech|Dragon Essence Comb|t16 h02 B f:bookshelf
+Drake|GregTech|Draconium Comb, Awakened Draconium Comb|t36 h12 D f:dragon egg
+Dreaming|Magic Bees|Soul Comb|t35 h02 Bc f:Botania flower
+Earth|GregTech|Infused Terra Comb|t24 h11 Dr f:stone
+Earthen|Magic Bees||t33 h02 D f:flowers
+Ebony|Extra Bees|Black Tinted Comb|t33 h11 D f:flowers
+Ecstatic|Extra Bees|Energetic Comb, Static Comb|t33 h11 Dc f:redstone torch
+Ectoplasma|GregTech|Ectoplasma Comb|t24 h01 B f:bookshelf
+Edenic|Forestry|Silky Comb|t26 h22 D f:vines or fern
+Elastic|Extra Bees|Amber Comb, Latex Comb|t33 h11 D f:flowers
+Eldritch|Magic Bees|Mundane Comb|t33 h11 D f:flowers
+Electrical Steel|GregTech|Electrical Steel Comb|t33 h22 Dr f:flowers
+Electrotine|GregTech|Slag Comb, Electrotine Comb, Redstone Comb|t45 h11 D f:cactus
+Electrum|Magic Bees||t55 h00 Bc f:flowers
+Elven|GregTech|Elven Comb|t24 h11 Dr f:Botania flower
+Embittered|Extra Bees||t66 h00 B f:flowers
+Emerald|Extra Bees|Rocky Comb, Emerald Comb|t15 h02 Brc f:stone; t22 h11 D f:nether wart
+Empowering|Magic Bees||t24 h02 D f:aura node
+Enceladus|GregTech|Saturn Comb|t12 h11 Dr f:stone
+Enchanted|Magic Bees|Otherworldy Comb|t24 h11 B f:flowers
+End Dust|GregTech|End Dust Comb|t15 h02 B f:bookshelf
+Endearing|Magic Bees||t14 h02 Brc f:flowers
+Ender|Forestry|Mysterious Comb|t23 h11 B f:dragon egg
+Ender Shard|GregTech|Ender Shard Comb|t24 h11 Nr f:stone
+Enderium|GregTech|Slag Comb, Enderium Comb, Chrome Comb|t55 h11 Dr f:flowers
+Enderman Head|GregTech|Enderman Comb|t34 h01 B f:bookshelf
+Endium|GregTech|Endium Comb|t15 h02 B f:bookshelf
+Energetic|Extra Bees|Energetic Comb|t33 h11 Dc f:redstone torch
+Energetic Alloy|GregTech|Energetic Alloy Comb|t33 h22 Dr f:flowers
+Energy|GregTech|Energy Comb|t24 h02 B f:nether wart
+Esmeraldi|Magic Bees||t33 h11 Bc f:flowers
+Esoteric|Magic Bees|Occult Comb|t24 h11 D f:flowers
+Essence|Magic Bees||t24 h11 D f:Ars Magica flower
+Essentia|Magic Bees||t33 h11 D f:Thaumcraft plant
+Ethereal|Magic Bees|Occult Comb, Otherworldy Comb|t33 h11 D f:flowers
+Europa|GregTech|Jupiter Comb|t12 h11 Nr f:stone
+Europium|GregTech|Europium Comb|t45 h11 N f:cactus
+Excited|Extra Bees|Energetic Comb|t33 h11 Dc f:redstone torch
+Exotic|Forestry|Silky Comb|t45 h22 D f:vines or fern
+Farmed|Extra Bees|Seedy Comb|t33 h11 D f:wheat
+Farmerly|Forestry|Wheaten Comb|t33 h11 D f:wheat
+Fermented|Extra Bees|Alcoholic Comb|t33 h11 D f:flowers
+Ferrous|Magic Bees||t33 h11 Bc f:flowers
+Fertilizer|GregTech||t44 h02 D f:wheat
+Fiendish|Forestry|Simmering Comb|t46 h00 B f:nether wart
+Fire|GregTech|Infused Ignis Comb|t24 h00 Dr f:stone
+Fire Essence|GregTech|Fire Essence Comb|t66 h00 B f:bookshelf
+Firestone|GregTech|Stone Comb, Firestone Comb|t44 h22 B f:nether wart
+Firey|Magic Bees||t35 h01 D f:cactus
+Floral|Magic Bees|Mundane Comb, Transmuting Comb|t24 h02 D f:Botania flower
+Fluix|GregTech|Stone Comb, Fluix Comb|t33 h11 D f:nether wart; t33 h11 Bc f:flowers
+Fluorine|GregTech|Fluorine Comb, Oxygen Comb|t13 h11 Nr f:flowers
+Flux|Magic Bees||t33 h11 D f:aura node
+Fluxed|Magic Bees||t15 h02 Brc f:nether wart
+Force|GT++|Stone Comb, Salt Comb, Force Comb|t46 h02 Br f:dragon egg
+Forest|Forestry|Honey Comb|t33 h11 D f:flowers
+Forlorn|Magic Bees|Forgotten Comb|t24 h02 Bc f:dragon egg
+Fossilised|Extra Bees|Old Comb, Fossilised Comb|t33 h11 D f:flowers
+Frigid|Extra Bees||t12 h02 D f:flowers (snow)
+Frugal|Forestry|Parched Comb|t46 h00 B f:cactus
+Fruity|Extra Bees|Fruity Comb|t33 h11 D f:sugar cane
+Fruticic|Magic Bees||t33 h02 Dc f:Ars Magica flower
+Fuchsia|Extra Bees|Magenta Tinted Comb|t33 h11 D f:flowers
+Fulguric|Magic Bees||t33 h11 B f:Ars Magica flower
+Fungal|Extra Bees|Fungal Comb|t24 h11 D f:mushrooms
+Furious|Extra Bees||t66 h00 B f:flowers
+Gaia Spirit|GregTech|Gaia Spirit Comb|t24 h11 Dr f:Botania flower
+Galvanized|Extra Bees|Rocky Comb, Zinc Comb|t15 h02 Brc f:stone
+Ganymede|GregTech|Jupiter Comb|t13 h00 Dr f:stone
+Gelid|Magic Bees||t14 h02 Brc f:flowers (snow)
+Ghastly|Magic Bees|Furtive Comb|t24 h11 Brc f:flowers
+Glacial|Forestry|Frozen Comb|t12 h02 D f:flowers (snow)
+Glacic|Magic Bees||t24 h01 Dr f:Ars Magica flower
+Glittering|Extra Bees|Rocky Comb, Golden Comb|t15 h02 Brc f:stone
+Glowering|Extra Bees|Glowing Comb|t66 h00 B f:flowers
+Glowstone|GregTech||t23 h11 N f:cactus
+Glutinous|Extra Bees||t45 h22 D f:vines or fern
+Gnawing|Extra Bees|Barren Comb, Dusty Comb|t56 h00 B f:log
+Gold|GregTech|Slag Comb, Gold Comb, Nickel Comb|t24 h11 Dc f:vines or fern
+Grounded|Magic Bees||t36 h02 Brc f:flowers
+Growing|Extra Bees||t33 h11 D f:leaves
+Hateful|Magic Bees|Molten Comb|t46 h00 Bc f:nether wart
+Haumea|GregTech|Haumea Comb|t12 h00 Dr f:stone
+Hazardous|Extra Bees|Unstable Comb|t35 h00 B f:cactus
+Helium|GregTech|Helium Comb|t13 h11 Nr f:flowers
+Hermitic|Forestry|Mellow Comb|t24 h02 Dc f:wheat
+Heroic|Forestry|Cocoa Comb|t33 h11 Bc f:flowers
+Hydra|GregTech|Salis Mundus Comb, Hydra Comb|t56 h01 D f:flowers
+Hydrogen|GregTech|Hydrogen Comb, Nitrogen Comb|t13 h11 Nr f:flowers
+Icy|Forestry|Frozen Comb|t12 h02 D f:flowers (snow)
+Igneous|Magic Bees||t55 h00 Bc f:Ars Magica flower
+Ignis|Magic Bees||t25 h02 Dr f:Thaumcraft plant
+Imperial|Forestry|Dripping Comb|t33 h11 D f:flowers
+Impregnable|Extra Bees|Rocky Comb, Titanium Comb|t15 h02 Brc f:stone
+Indigo|Extra Bees|Purple Tinted Comb|t33 h11 D f:flowers
+Indium|GregTech|Indium Comb, Netherite Comb|t66 h00 Bc f:nether wart
+Industrious|Forestry|Stringy Comb|t33 h11 D f:flowers
+Infectious|Extra Bees||t34 h12 D f:vines or fern
+Infernal|Magic Bees|Molten Comb|t46 h00 Bc f:nether wart
+Infinity|GregTech|Infinity Comb|t12 h11 Nr f:stone
+Infinity Catalyst|GregTech|Infinity Catalyst Comb|t56 h22 Nr f:stone
+Infused Gold|GregTech|Gold Comb, Infused Gold Comb|t11 h22 Br f:stone
+Invar|Magic Bees||t36 h02 Brc f:nether wart
+Invincible|Extra Bees|Rocky Comb, Tungsten Comb|t15 h02 Brc f:stone
+Invisible|Magic Bees|Mundane Comb|t13 h12 D f:flowers
+Io|GregTech|Jupiter Comb|t56 h00 Dr f:stone
+Iridium|GregTech|Slag Comb, Iridium Comb, Osmium Comb, Palladium Comb|t56 h00 D f:cactus
+Iron|GregTech|Slag Comb, Iron Comb, Tin Comb|t13 h11 Dc f:vines or fern
+Jaded|Extra Bees|Purple Tinted Comb|t33 h11 D f:flowers
+Jaegermeister|GregTech||t16 h11 Nr f:flowers
+Jupiter|GregTech|Jupiter Comb|t46 h00 Nr f:stone
+Kevlar|GregTech|Kevlar Comb|t22 h12 B f:flowers (snow)
+Krypton|GregTech|Krypton Comb|t13 h11 Nr f:flowers
+Lapis|Extra Bees|Rocky Comb, Lapis Comb|t15 h02 Brc f:stone; t33 h11 D f:nether wart
+Lapotron|GregTech|Lapis Comb, Energy Comb, Lapotron Comb|t12 h12 B f:flowers (snow)
+Lavender|Extra Bees|Pink Tinted Comb|t33 h11 D f:flowers
+Lead|GregTech|Slag Comb, Lead Comb, Sulfur Comb|t24 h22 Dc f:vines or fern
+Leaden|Extra Bees|Rocky Comb, Leaden Comb|t15 h02 Brc f:stone
+Ledox|GregTech|Space Comb, Ledox Comb|t12 h11 Br f:stone
+Leporine|Forestry|Silky Comb|t15 h02 D f:flowers
+Lich|GregTech|Salis Mundus Comb, Lich Comb|t24 h01 D f:flowers
+Lime|Extra Bees|Lime Green Tinted Comb|t33 h11 D f:flowers
+Lithium|GregTech|Slag Comb, Lithium Comb, Salt Comb|t12 h11 D f:cactus
+Lordly|Magic Bees||t33 h02 Br f:flowers
+Lumius|Magic Bees|Occult Comb|t15 h02 Brc f:nether wart
+Lustered|Extra Bees|Rocky Comb, Nickel Comb|t15 h02 Brc f:stone
+Lutetium|GregTech|Lutetium Comb|t33 h11 N f:dragon egg
+Lux|Magic Bees|Occult Comb|t15 h02 Brc f:nether wart
+M-M-M|GregTech||t24 h11 Dr f:Botania flower
+Machinist|GregTech|Machinist Comb|t24 h02 B f:fire
+Majestic|Forestry|Dripping Comb|t33 h11 D f:flowers
+MakeMake|GregTech|Makemake Comb|t46 h00 Dr f:stone
+Malicious|Extra Bees||t45 h22 D f:vines or fern
+Manasteel|GregTech|Manasteel Comb|t24 h11 Dr f:Botania flower
+Manganese|GregTech|Slag Comb, Manganese Comb, Iron Comb|t45 h00 D f:cactus
+Manyullyn|Magic Bees||t55 h00 Bc f:flowers
+Maroon|Extra Bees|Red Tinted Comb|t33 h11 D f:flowers
+Mars|GregTech|Mars Comb|t46 h00 Nr f:stone
+Marshy|Forestry|Mossy Comb|t24 h22 D f:mushrooms
+Meadows|Forestry|Honey Comb|t33 h11 D f:flowers
+Mechanic's|GregTech||t24 h02 B f:fire
+Mercury|GregTech|Mercury Comb|t56 h00 Dr f:stone
+Merry|Forestry|Frozen Comb|t13 h02 B f:flowers
+Meteoric Iron|GregTech|Space Comb, Meteoric Iron Comb|t35 h00 Br f:stone
+Mica|GregTech|Mica Comb|t55 h02 N f:wheat
+Minium|Magic Bees|Occult Comb|t33 h11 D f:flowers
+Miranda|GregTech|Uranus Comb|t12 h00 Nr f:stone
+Miry|Forestry|Mossy Comb|t24 h22 Br f:mushrooms
+Mithril|GregTech|Platinum Comb, Mithril Comb|t24 h02 Brc f:stone
+Modest|Forestry|Parched Comb|t46 h00 B f:cactus
+Monastic|Forestry|Wheaten Comb, Mellow Comb|t24 h02 Dc f:wheat
+Moon|GregTech|Moon Comb|t13 h11 Nr f:stone
+Mutable|Magic Bees|Transmuting Comb|t13 h12 D f:flowers
+Mysterious|Magic Bees|Occult Comb|t15 h11 D f:flowers
+Mysterious Crystal|GregTech|Space Comb, Mysterious Crystal Comb|t11 h00 Br f:stone
+Mystical|Extra Bees||t33 h11 D f:Botania flower; t33 h11 D f:flowers
+Mytryl|GregTech|Space Comb, Mytryl Comb|t13 h11 Br f:stone
+Naga|GregTech|Salis Mundus Comb, Naga Comb|t24 h12 D f:flowers
+Nameless|Magic Bees|Forgotten Comb|t24 h02 Bc f:dragon egg
+Naquadah|GregTech|Slag Comb, Naquadah Comb|t11 h00 N f:dragon egg
+Naquadria|GregTech|Slag Comb, Naquadah Comb, Naquadria Comb|t11 h00 N f:dragon egg
+Natural|Extra Bees|Green Tinted Comb|t33 h11 D f:flowers
+Neighsayer|Magic Bees|Furtive Comb|t33 h11 B f:flowers
+Neodymium|GregTech|Rare Earth Comb, Neodymium Comb|t45 h11 D f:cactus
+Neon|GregTech|Neon Comb|t13 h11 Nr f:flowers
+Neptune|GregTech|Neptune Comb|t13 h22 Nr f:stone
+Nether Shard|GregTech|Nether Shard Comb|t46 h00 Dr f:stone
+Neutronium|GregTech|Neutronium Comb|t66 h22 B f:dragon egg
+Nexus|Magic Bees||t24 h02 D f:aura node
+Nickel|GregTech|Slag Comb, Nickel Comb, Platinum Comb|t13 h11 Dc f:vines or fern; t33 h11 Bc f:flowers
+Nitrogen|GregTech|Nitrogen Comb, Fluorine Comb|t13 h11 Nr f:flowers
+Noble|Forestry|Dripping Comb|t33 h11 D f:flowers
+Nuclear|Extra Bees|Barren Comb|t15 h02 Brc f:stone
+Oberon|GregTech|Uranus Comb|t12 h00 Dr f:stone
+Oblivion|Magic Bees|Forgotten Comb|t24 h11 Bc f:dragon egg
+Ocean|Extra Bees|Damp Comb|t33 h12 Dr f:lily pad
+Oil|GregTech|Oil Comb|t33 h22 B f:lily pad
+Oily|Extra Bees|Old Comb, Oily Comb|t33 h11 D f:flowers
+Olivine|GregTech|Stone Comb, Olivine Comb, Magnesium Comb|t33 h11 D f:nether wart
+Order|GregTech|Infused Ordo Comb|t24 h11 Dr f:stone
+Ordered|Magic Bees||t33 h11 D f:Thaumcraft plant
+Oriharukon|GregTech|Space Comb, Oriharukon Comb|t12 h22 Br f:stone
+Osmium|GregTech|Slag Comb, Osmium Comb, Iridium Comb|t12 h00 D f:cactus
+Oxygen|GregTech|Oxygen Comb, Hydrogen Comb|t13 h11 Nr f:flowers
+Peat|GregTech|Lignite Comb|t33 h11 D f:wheat
+Phantasmal|Forestry|Mysterious Comb|t23 h11 B f:dragon egg
+Phobos|GregTech|Mars Comb|t46 h00 Nr f:stone
+Phosphorus|GregTech|Phosphorus Comb|t55 h02 N f:wheat
+Platinum|GregTech|Slag Comb, Platinum Comb, Iridium Comb|t45 h00 D f:cactus; t15 h02 Brc f:nether wart
+Plumbum|Magic Bees||t33 h11 Bc f:flowers
+Pluto|GregTech|Pluto Comb|t12 h00 Nr f:stone
+Plutonium|GregTech|Slag Comb, Lead Comb, Plutonium Comb|t11 h11 N f:dragon egg
+Porcine|Magic Bees|Furtive Comb|t33 h11 B f:flowers
+Poultry|Magic Bees|Furtive Comb|t33 h11 B f:flowers
+Prehistoric|Extra Bees|Old Comb|t33 h11 D f:flowers
+Primeval|Extra Bees|Old Comb|t33 h11 D f:flowers
+Prismatic|GregTech|Prismatic Comb|t13 h22 Dr f:dragon egg
+Proteus|GregTech|Neptune Comb|t13 h11 Nr f:stone
+Prussian|Extra Bees|Blue Tinted Comb|t33 h11 D f:flowers
+Pulsating Iron|GregTech|Pulsating Iron Comb|t33 h22 Dr f:flowers
+Pupil|Magic Bees||t35 h00 Bc f:bookshelf
+Pure|Magic Bees|Soul Comb|t33 h11 D f:aura node
+Pyro|Magic Bees|Furtive Comb, Molten Comb|t46 h02 Brc f:flowers
+Pyrotheum|GregTech|Energy Comb, Pyrotheum Comb|t66 h01 B f:nether wart
+Quantium|GregTech|Space Comb, Quantium Comb|t35 h00 Br f:stone
+Quantum|Extra Bees|Certus Comb, Shimmering Comb|t33 h11 D f:flowers
+Quicksilver|GregTech|Quicksilver Comb|t34 h12 D f:vines or fern
+Quintessential|Magic Bees||t24 h11 D f:Ars Magica flower
+Radioactive|Extra Bees|Barren Comb, Radioactive Comb|t15 h02 Brc f:stone
+Rare Earth|GregTech|Rare Earth Comb, Refined Rare Earth Comb|t23 h11 D f:cactus
+Ravening|Magic Bees||t33 h11 D f:aura node
+Reanimus|GregTech||t13 h02 Dc f:flowers
+Red Alloy|GregTech|Red Alloy Comb|t33 h11 Dr f:flowers
+Red Garnet|GregTech|Stone Comb, Red Garnet Comb, Pyrope Comb|t44 h22 D f:nether wart
+Redstone|GregTech|Stone Comb, Redstone Comb, Rare Earth Comb|t33 h11 D f:nether wart
+Redstone Alloy|GregTech|Redstone Alloy Comb|t33 h11 Dr f:flowers
+Refined|Extra Bees|Oily Comb, Petroleum Comb|t33 h11 D f:flowers
+Rejuvenating|Magic Bees||t24 h11 D f:aura node
+Relic|Extra Bees|Old Comb|t33 h11 D f:flowers
+Resilient|Extra Bees|Rocky Comb|t15 h02 Brc f:stone
+Resinous|Extra Bees|Old Comb, Amber Comb|t33 h11 D f:flowers
+Ripening|Extra Bees|Fruity Comb|t33 h11 D f:fruit leaves
+River|Extra Bees|Damp Comb, Clay Comb|t33 h12 Dr f:lily pad
+Robust|Extra Bees|Rocky Comb|t15 h02 Brc f:stone
+Rockin'|Magic Bees||t36 h02 Brc f:flowers
+Rocky|Extra Bees|Rocky Comb|t24 h02 Brc f:stone
+Rooted|Magic Bees|Mundane Comb|t24 h02 D f:flowers
+Ruby|Extra Bees|Rocky Comb, Ruby Comb|t15 h02 Brc f:stone; t55 h22 D f:nether wart
+Rune|GregTech|Rune Type 1 Comb, Rune Type 2 Comb|t66 h00 B f:bookshelf
+Rural|Forestry|Wheaten Comb|t33 h11 D f:wheat
+Rusty|Extra Bees|Rocky Comb, Iron Comb|t15 h02 Brc f:stone
+Saffron|Extra Bees|Yellow Tinted Comb|t33 h11 D f:flowers
+Salis Mundus|GregTech|Salis Mundus Comb|t34 h12 D f:vines or fern
+Salt|GregTech|Slag Comb, Salt Comb, Lithium Comb|t34 h00 D f:cactus
+Sandwich|GregTech||t33 h02 D f:wheat
+Sapphire|Extra Bees|Rocky Comb, Sapphire Comb|t15 h02 Brc f:stone; t33 h11 D f:nether wart
+Saturn|GregTech|Saturn Comb|t13 h11 Dr f:stone
+Savant|Magic Bees||t35 h00 Bc f:bookshelf
+Scholarly|Magic Bees||t35 h00 Bc f:bookshelf
+Seaweed|GregTech|Seaweed Comb|t23 h12 Br f:stone
+Secluded|Forestry|Mellow Comb|t24 h02 Dc f:wheat
+Sepia|Extra Bees|Brown Tinted Comb|t33 h11 D f:flowers
+Shadow Metal|GregTech|Shadow Metal Comb|t33 h11 B f:bookshelf
+Shadowed|Extra Bees|Shadow Comb|t66 h00 B f:flowers
+Sheepish|Magic Bees|Furtive Comb|t13 h11 Bc f:flowers
+Shining|Extra Bees|Rocky Comb, Silver Comb|t15 h02 Brc f:stone
+Shocking|Magic Bees||t15 h02 Brc f:flowers
+Signalus|Magic Bees|Occult Comb|t15 h02 Dr f:flowers
+Silicon|Magic Bees||t33 h11 Brc f:flowers
+Silver|GregTech|Slag Comb, Silver Comb, Sulfur Comb|t12 h11 Dc f:vines or fern
+Silverfish|GregTech|Silverfish Comb|t23 h00 B f:bookshelf
+Sinister|Forestry|Simmering Comb|t46 h00 B f:nether wart
+Skeletal|Extra Bees|Barren Comb, Bone Comb|t56 h00 Brc f:dead bush
+Skulking|Magic Bees|Furtive Comb|t33 h11 Bc f:flowers
+Skystone|Magic Bees||t55 h00 Dc f:flowers
+Slate|Extra Bees|Gray Tinted Comb|t33 h11 D f:flowers
+Slimeball|GregTech|Sticky Resin Comb|t24 h12 D f:lily pad
+Smouldering|Magic Bees|Furtive Comb, Molten Comb|t66 h11 Bc f:flowers
+Snow Queen|GregTech|Salis Mundus Comb, Snow Queen Comb|t12 h01 N f:flowers
+Sodden|Extra Bees||t24 h11 D f:mushrooms
+Solum|Magic Bees||t33 h01 Drc f:Thaumcraft plant
+Somnolent|Magic Bees|Soul Comb|t35 h02 Bc f:Botania flower
+Sorcerous|Magic Bees|Mundane Comb|t35 h01 D f:flowers
+Soul|Magic Bees|Soul Comb|t46 h02 Dr f:flowers
+Space|GregTech|Space Comb|t11 h00 Br f:stone
+Spatial|Extra Bees|Certus Comb|t23 h11 B f:dragon egg
+Spectral|Forestry|Mysterious Comb|t23 h11 B f:dragon egg
+Spidery|Magic Bees|Furtive Comb|t33 h11 Bc f:flowers
+Spirit|Magic Bees|Soul Comb|t44 h02 Dr f:flowers
+Spiteful|Magic Bees|Molten Comb|t46 h00 Bc f:nether wart
+Stained|Extra Bees|Damp Comb|t33 h12 Dr f:lily pad
+Stainless Steel|GregTech|Slag Comb, Steel Comb, Stainless Steel Comb, Chrome Comb|t55 h11 Dr f:flowers
+Stannum|Magic Bees||t33 h11 Bc f:flowers
+Stardust|GregTech|Stardust Comb|t15 h02 B f:bookshelf
+Steadfast|Forestry|Cocoa Comb|t33 h11 Bc f:flowers
+Steel|GregTech|Slag Comb, Steel Comb, Iron Comb|t24 h11 Dc f:vines or fern
+Sticky|Extra Bees|Mucous Comb|t34 h12 D f:vines or fern
+Sticky Resin|GregTech|Sticky Resin Comb|t33 h11 D f:wheat
+Sugary|Extra Bees||t33 h11 D f:sugar cane
+Sulfur|GregTech|Sulfur Comb, Pyrite Comb, Firestone Comb|t45 h11 D f:cactus
+Sunnarium|GregTech||t23 h11 N f:cactus
+Supernatural|Magic Bees|Otherworldy Comb|t15 h02 B f:flowers
+Sweetened|Extra Bees||t33 h11 D f:sugar cane
+Tainted|GregTech|Tainted Comb|t24 h02 Brc f:stone
+Tarnished|Extra Bees|Rocky Comb, Tin Comb|t15 h02 Brc f:stone
+Tarry|Extra Bees|Fossilised Comb, Tar Comb|t33 h11 D f:flowers
+TCeti|GregTech|Tceti Comb|t24 h22 Nr f:stone
+TCetiE|GregTech|Tceti Comb|t24 h22 Dr f:stone
+Tea|GregTech||t33 h02 D f:wheat
+Terrasteel|GregTech|Terrasteel Comb|t24 h11 Dr f:Botania flower
+Terrestric|Magic Bees||t44 h00 Dc f:Ars Magica flower
+Thaumic Shards|GregTech|Thaumium Dust Comb, Thaumium Shard Comb|t34 h02 D f:flowers (snow)
+Thauminite|GregTech|Thauminite Comb|t24 h02 B f:bookshelf
+Thaumium Dust|GregTech|Thaumium Dust Comb|t15 h12 D f:vines or fern
+Thorium|GregTech|Thorium Comb|t22 h11 N f:dragon egg
+Thriving|Extra Bees||t33 h11 D f:leaves
+Timely|Magic Bees||t33 h02 Dr f:flowers
+Tin|GregTech|Slag Comb, Tin Comb, Zinc Comb|t13 h11 Dc f:vines or fern
+Tipsy|Forestry|Frozen Comb|t13 h02 B f:flowers
+Titan|GregTech|Saturn Comb|t46 h00 Dr f:stone
+Titanium|GregTech|Slag Comb, Titanium Comb, Almandine Comb|t45 h00 D f:cactus
+Tolerant|Extra Bees|Rocky Comb|t24 h02 Brc f:stone
+Transmuting|Magic Bees|Transmuting Comb|t13 h12 D f:flowers
+Tricky|Forestry|Honey Comb|t15 h02 Br f:pumpkin or melon stem
+Trinium|GregTech|Trinium Comb, Quantium Comb|t12 h11 Br f:stone
+Triton|GregTech|Neptune Comb|t12 h22 Nr f:stone
+Tropical|Forestry|Silky Comb|t45 h22 D f:vines or fern
+Tungsten|GregTech|Slag Comb, Tungsten Comb, Molybdenum Comb|t45 h00 D f:cactus
+Turquoise|Extra Bees|Cyan Tinted Comb|t33 h11 D f:flowers
+Unknown Liquid|GregTech|Unknown Liquid Comb|t33 h02 N f:wheat
+Unstable|Extra Bees|Barren Comb|t15 h02 Brc f:stone; t24 h02 B f:bookshelf
+Unusual|Magic Bees|Mundane Comb|t15 h11 D f:flowers
+Unweary|Forestry|Stringy Comb|t33 h11 D f:flowers
+Ur Ghast|GregTech|Salis Mundus Comb, Ur Ghast Comb|t56 h01 N f:flowers
+Uranium|GregTech|Slag Comb, Uranium Comb|t22 h11 N f:dragon egg
+Uranus|GregTech|Uranus Comb|t12 h11 Dr f:stone
+Valiant|Forestry|Cocoa Comb|t33 h11 Bc f:flowers
+Valuable|Extra Bees|Rocky Comb, Platinum Comb|t15 h02 Brc f:stone
+Vazbee|Magic Bees|Soul Comb, Transmuting Comb|t24 h02 D f:Botania flower
+Vega|GregTech|Vega Comb|t13 h00 Dr f:stone
+VegaB|GregTech|Vega Comb|t13 h00 Dr f:stone
+Vengeful|Forestry|Irradiated Comb|t33 h11 D f:flowers
+Venus|GregTech|Venus Comb|t56 h00 Dr f:stone
+Vibrant Alloy|GregTech|Vibrant Alloy Comb|t33 h22 Dr f:flowers
+Vindictive|Forestry|Irradiated Comb|t33 h11 D f:flowers
+Virulent|Extra Bees|Venomous Comb|t45 h22 D f:vines or fern
+Vis|Magic Bees||t24 h02 D f:aura node
+Viscous|Extra Bees||t45 h22 D f:vines or fern
+Void|Magic Bees||t12 h11 Bc f:flowers
+Volcanic|Extra Bees|Blaze Comb|t66 h00 B f:flowers
+Vortex|Magic Bees||t33 h11 B f:Ars Magica flower
+Walrus|GregTech|Walrus Comb|t24 h12 Br f:stone
+Water|Extra Bees|Damp Comb|t33 h12 Dr f:lily pad; t24 h11 Dr f:stone
+Watery|Magic Bees||t13 h12 D f:flowers (snow)
+Wight|Magic Bees|Soul Comb, Furtive Comb|t33 h11 Bc f:Ars Magica flower
+Windy|Magic Bees||t15 h11 D f:flowers
+Winsome|Magic Bees|Furtive Comb|t14 h02 Dr f:flowers
+Wintry|Forestry|Frozen Comb|t12 h02 D f:flowers (snow)
+Wispy|Magic Bees||t33 h11 Br f:Thaumcraft plant
+Wither|GregTech|Nether Star Comb|t13 h02 Bc f:nether wart
+Withering|Magic Bees||t46 h00 Bc f:nether wart
+Xenon|GregTech|Xenon Comb|t13 h11 Nr f:flowers
+Yellorium|Extra Bees|Barren Comb, Yellorium Comb|t15 h02 Brc f:stone
+Yellow Garnet|GregTech|Stone Comb, Yellow Garnet Comb, Grossular Comb|t44 h22 D f:nether wart
+Zinc|GregTech|Slag Comb, Zinc Comb, Gallium Comb|t13 h11 Dc f:vines or fern

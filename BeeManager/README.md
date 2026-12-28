@@ -111,6 +111,9 @@ together with the bee. It never touches the cards you put in yourself.
 | no sky above | Open Sky |
 | night / day, rain | Light / Night, Seal |
 
+- The app knows the default climate, active hours and flower of all 454 bees (click a resource to see them) and
+  tries the cards that fit them first. A bee you bred for other traits still works, it only takes longer to find.
+- With one free slot a night bee cannot get a Night Upgrade and a Heater together, so it is tried again later.
 - GregTech does not tell a computer what is wrong. When a queen does not start, the robot tries the cards in the
   chest one after the other. That can take a few minutes, once: what helped is remembered for that bee.
 - What a bee cannot live without comes first. Light, Night and Seal only go in when a slot is left; without them
