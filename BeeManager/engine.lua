@@ -380,6 +380,7 @@ local function unload(a)
       if a.loaded and not r.queen then
         say(("%s: no %s princess inside%s"):format(a.name, a.bee,
           a.automated and " (died? ignoble princesses do)" or ", no Automation Upgrade?"))
+        if E.cfg.facing ~= "" then say("If this repeats: is Setup > Robot looks the right direction?") end
       end
       if r.queen and r.queen.kind == "queen" and a.paired then E.trusted[a.bee] = true end
       r = ask(a.robot, "stash")
@@ -667,7 +668,10 @@ local function apiaryLoop(a)
       say(a.name .. ": " .. a.bee .. " is in")
     else
       say(a.name .. ": " .. tostring(err))
-      if not keep then E.blocked[a.bee] = E.clock + 300 end
+      -- The bee may still sit in an apiary that has not been emptied since the start.
+      local unsearched = false
+      for _, other in ipairs(E.apiaries) do unsearched = unsearched or not (other.empty or other.loaded) end
+      if not keep then E.blocked[a.bee] = E.clock + (unsearched and 20 or 300) end
       a.state, a.note = "PROBLEM", err
       a.bee, a.item, a.loaded = nil, nil, false
       wait(keep and 20 or 2)
@@ -738,7 +742,9 @@ local function locate(robot, machines, fixed)
           found[i] = machines[at(s, x, y, z)]
           all = all and found[i] ~= nil
         end
-        local id = look .. ":" .. key(x, y, z)
+        -- two places that lead to the same apiaries are no question for the user
+        local id = ""
+        for i = 1, all and #found or 0 do id = id .. found[i].address .. " " end
         if all and not seen[id] then
           seen[id] = true
           spots[#spots + 1] = found
