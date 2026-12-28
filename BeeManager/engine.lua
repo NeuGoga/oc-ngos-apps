@@ -182,7 +182,18 @@ local function count(it)
 end
 
 -- Bees in the ME network: species in lower case -> { name, princess, queen, drone, count }
+-- Bees kept in chests are read by the robots, see watchChests.
 function E.scanBees()
+  if E.chests then
+    local all = {}
+    for _, r in ipairs(E.robots) do
+      for key, b in pairs(r.stock or {}) do
+        all[key] = all[key] or { name = b.name }
+        for _, kind in ipairs({ "princess", "queen", "drone" }) do all[key][kind] = all[key][kind] or b[kind] end
+      end
+    end
+    return all
+  end
   local list = call(E.me, "getItemsInNetworkById", BEE_ITEMS)
   if type(list) ~= "table" then return nil end
   local found = {}
@@ -249,6 +260,43 @@ local function ask(robot, cmd, args)
   return { bad = "robot does not answer (power? bees script running?)", silent = true }
 end
 
+---------------------------------------------------------------- bees kept in chests
+local KIND = { p = "princess", q = "queen", d = "drone" }
+local function readChest(robot)
+  local r = ask(robot, "stock")
+  if not r.ok then return end
+  robot.stock = {}
+  for _, l in ipairs(r.stock) do
+    local species, kinds = l:match("^(.*)|(%a+)$")
+    if species then
+      local b = { name = species }
+      for letter in kinds:gmatch("%a") do b[KIND[letter]] = true end
+      robot.stock[species:lower()] = b
+    end
+  end
+end
+
+local function watchChests()
+  while true do
+    for _, robot in ipairs(E.robots) do
+      if robot.chest then
+        while E.lock do wait(0.3) end
+        E.lock = robot
+        readChest(robot)
+        E.lock = nil
+      end
+    end
+    wait(60)
+  end
+end
+
+-- True when only another robot's chest has this bee.
+local function elsewhere(a, bee)
+  if not a.robot.chest or #E.robots < 2 then return false end
+  local mine, all = (a.robot.stock or {})[bee:lower()], E.scanBees()[bee:lower()]
+  return all ~= nil and mine == nil
+end
+
 ---------------------------------------------------------------- stopping an apiary
 -- Off, then wait until the hidden list has been emptied into the slots.
 local function finishCycle(a)
@@ -282,6 +330,7 @@ end
 
 ---------------------------------------------------------------- one robot job at a time
 local function clearInterface(a)
+  if a.robot.chest then return end
   call(a.robot.me, "setInterfaceConfiguration", 1)
   call(a.robot.me, "setInterfaceConfiguration", 2)
 end
@@ -305,7 +354,7 @@ local function bees(n, d)
   return table.concat(t, " + ")
 end
 
--- Brings the bees back to ME. Returns true, or false and the reason.
+-- Brings the bees back to the chest or ME. Returns true, or false and the reason.
 local function unload(a)
   a.state = "UNLOADING"
   a.found = nil
@@ -337,7 +386,7 @@ local function unload(a)
     end)
     if not ok then return false, err end
     if not again then
-      if a.found ~= "" then say(a.name .. ": back to ME: " .. a.found) end
+      if a.found ~= "" then say(("%s: back to %s: %s"):format(a.name, a.robot.chest and "the chest" or "ME", a.found)) end
       a.bee, a.item, a.loaded, a.empty, a.note = nil, nil, false, true, nil
       saveState()
       return true
@@ -398,10 +447,33 @@ local function order(a, slot, stack, bee, mate)
   return best
 end
 
+local function putIn(a, queenOk)
+  a.empty = false
+  local r = ask(a.robot, "load", { side = a.side, bee = a.bee, queenOk = queenOk })
+  if r.ok then
+    a.loaded, a.paired = true, not queenOk or E.trusted[a.bee]
+    E.trusted[a.bee] = nil
+    saveState()
+  end
+  return r
+end
+
 -- Returns true, or false, reason, and "keep" when it is not the bee's fault.
 local function loadBee(a)
   a.state = "LOADING"
   call(a.machine, "setWorkAllowed", false)
+  if a.robot.chest then
+    return withRobot(a, function()
+      local r = ask(a.robot, "take", { bee = a.bee, queenOk = E.cfg.use_queens or E.trusted[a.bee] or false })
+      if r.ok then
+        if r.ignoble then say(a.bee .. ": ignoble princess, she can die out") end
+        r = putIn(a, r.queen)
+        if r.ok then return true end
+      end
+      ask(a.robot, "stash")
+      return false, r.bad, r.silent and "keep" or nil
+    end)
+  end
   return withRobot(a, function()
     local stock = E.scanBees()
     if not stock then return false, "ME network offline", "keep" end
@@ -430,14 +502,8 @@ local function loadBee(a)
     end, 20)
     clearInterface(a)
     if r.ok then
-      a.empty = false
-      r = ask(a.robot, "load", { side = a.side, bee = a.bee, queenOk = queenOk })
-      if r.ok then
-        a.loaded, a.paired = true, not queenOk or E.trusted[a.bee]
-        E.trusted[a.bee] = nil
-        saveState()
-        return true
-      end
+      r = putIn(a, queenOk)
+      if r.ok then return true end
     end
     local reason = r.waiting and "ME Interface gave no bees" or r.bad
     ask(a.robot, "stash")
@@ -462,7 +528,7 @@ local function pick(a)
   for _, it in ipairs(E.items) do                 -- sorted, emptiest first
     if it.wanted and it.name ~= a.skip and not used("item", it.name, a) then
       for _, bee in ipairs(it.bees) do
-        if not used("bee", bee, a) and (E.blocked[bee] or 0) <= E.clock then return it, bee end
+        if not used("bee", bee, a) and (E.blocked[bee] or 0) <= E.clock and not elsewhere(a, bee) then return it, bee end
       end
     end
   end
@@ -598,12 +664,22 @@ end
 
 local function findOne(ctype, prefix, what, problems)
   local fits = {}
-  for _, addr in ipairs(E.list(ctype)) do
+  for _, addr in ipairs(type(ctype) == "table" and ctype or E.list(ctype)) do
     if addr:sub(1, #prefix) == prefix then fits[#fits + 1] = addr end
   end
   if #fits == 1 then return fits[1] end
   problems[#problems + 1] = #fits == 0 and ("No " .. what .. " found")
     or (#fits .. " of " .. what .. ": choose one in Setup")
+end
+
+-- What can read the ME network. A Dual Interface or the controller is enough when the bees
+-- are in a chest; handing bees to a robot needs a real ME Interface.
+function E.readers()
+  for _, ctype in ipairs({ "me_interface", "fluid_interface", "me_controller" }) do
+    local found = E.list(ctype)
+    if #found > 0 then return found, ctype end
+  end
+  return {}
 end
 
 local function coordinates(addr)
@@ -645,8 +721,8 @@ local function connect()
     if not E.modem or call(addr, "isWireless") then E.modem = addr end
   end
   if not E.modem then problems[1] = "No wireless network card in this computer" end
-  E.me = findOne("me_interface", E.cfg.me, "ME Interface", problems)
-  E.database = findOne("database", E.cfg.database, "Database Upgrade", problems)
+  local readers, readerType = E.readers()
+  E.me = findOne(readers, E.cfg.me, "ME Interface", problems)
 
   local machines = {}
   local all, named = E.list("gt_machine"), {}
@@ -681,19 +757,30 @@ local function connect()
   E.robots = robots
   if #robots == 0 then return { "No robot answers (bees script running, card, charged?)" } end
 
+  E.chests = false
+  local viaME = false
+  for _, r in ipairs(robots) do
+    if r.chest then E.chests = true elseif r.interface then viaME = true end
+  end
+  if E.chests and viaME then return { "Give every robot a chest, or none of them" } end
+  if viaME then
+    if readerType ~= "me_interface" then problems[1] = "No ME Interface found (adapter touching it?)" end
+    E.database = findOne("database", E.cfg.database, "Database Upgrade", problems)
+  end
+
   local apiaries, taken = {}, {}
   for _, r in ipairs(robots) do
     local short = r.address:sub(1, 4)
     if not r.sides or #r.sides == 0 then
       problems[#problems + 1] = "Robot " .. short .. " touches no apiary"
-    elseif not r.interface then
-      problems[#problems + 1] = "Robot " .. short .. " needs an ME Interface below, above or in front"
+    elseif not r.chest and not r.interface then
+      problems[#problems + 1] = "Robot " .. short .. " needs a chest or ME Interface below, above or in front"
     else
       local fixed
       for prefix, p in pairs(E.cfg.robots) do
         if r.address:sub(1, #prefix) == prefix then fixed = p end
       end
-      r.me = fixed and fixed.me and findOne("me_interface", fixed.me, "ME Interface", problems) or E.me
+      r.me = not r.chest and fixed and fixed.me and findOne("me_interface", fixed.me, "ME Interface", problems) or E.me
       local spots = locate(r, machines, fixed)
       if #spots ~= 1 then
         problems[#problems + 1] = "Robot " .. short .. (#spots == 0
@@ -732,13 +819,15 @@ local function connect()
     a.co = coroutine.create(function() apiaryLoop(a) end)
   end
   E.apiaries = apiaries
-  say(("Ready: %d apiaries, %d robots"):format(#apiaries, #robots))
+  E.watch = E.chests and coroutine.create(watchChests) or nil
+  say(("Ready: %d apiaries, %d robots, bees in %s"):format(#apiaries, #robots, E.chests and "a chest" or "ME"))
 end
 
 ---------------------------------------------------------------- start, stop, timer
 function E.load()
   fs.makeDirectory(DIR)
   E.errors, E.apiaries, E.ready, E.lock, E.blocked = {}, {}, false, nil, {}
+  E.watch, E.chests, E.robots = nil, false, {}
   E.status, E.byName = "Looking for robot and apiaries...", {}
   local bee, target, cfg = readTable("bees.cfg"), readTable("targets.cfg"), readTable("settings.cfg")
   E.broken = not (bee and target and cfg)
@@ -758,7 +847,7 @@ function E.load()
   end)
 end
 
-local lastTime, nextScan, scanned = computer.uptime(), 0, 0
+local lastTime, nextScan, scanned, goodAt = computer.uptime(), 0, 0, -100
 
 local function scan()
   if not E.me or E.clock < nextScan or #E.items == 0 then return end
@@ -772,8 +861,11 @@ local function scan()
   end
   local it = E.items[E.scanAt]
   local have = count(it)
-  E.meOk = have ~= nil and (call(E.me, "getStoredPower") or 0) > 0
-  if E.meOk then
+  -- Items seen prove that the network works. The power reading alone can be 0 for a moment.
+  local good = have ~= nil and (have > 0 or (call(E.me, "getStoredPower") or 0) > 0)
+  if good then goodAt = E.clock end
+  E.meOk = E.clock - goodAt < 20
+  if good then
     scanned = scanned + 1
     it.have = have
     updateWanted(it)
@@ -796,6 +888,14 @@ function E.step()
     return
   end
   scan()
+  if E.watch then
+    local ok, err = coroutine.resume(E.watch)
+    if not ok then
+      say("Chest error: " .. tostring(err))
+      for _, r in ipairs(E.robots) do if E.lock == r then E.lock = nil end end
+      E.watch = coroutine.create(function() wait(20) watchChests() end)
+    end
+  end
   for _, a in ipairs(E.apiaries) do
     local ok, err = coroutine.resume(a.co)
     if not ok then

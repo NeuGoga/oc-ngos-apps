@@ -154,7 +154,7 @@ local function askNumber(heading, old, done, back)
   open(p)
 end
 
--- Bees in your ME network first, then every other bee of the modpack.
+-- Bees you own (in the chest or ME) first, then every other bee of the modpack.
 local function pickBee(heading, done, back)
   local rows, mine, combs = {}, E.me and E.scanBees() or {}, {}
   local file = io.open(HOME .. "beedb.txt", "r")
@@ -167,8 +167,9 @@ local function pickBee(heading, done, back)
   end
   for key, b in pairs(mine) do
     local info = combs[key]
-    local what = b.princess and b.drone and "IN ME" or b.princess and "ME: no drone!"
-      or b.queen and "ME: mated queen" or "ME: drone only"
+    local at = E.chests and "CHEST" or "ME"
+    local what = b.princess and b.drone and "IN " .. at or at .. (b.princess and ": no drone"
+      or b.queen and ": queen" or ": drone only")
     rows[#rows + 1] = { text = b.name, right = cut(what, 16) .. (info and info.made or ""),
       color = b.princess and b.drone and GREEN or T.warn, value = b.name, rank = 1 }
   end
@@ -181,7 +182,7 @@ local function pickBee(heading, done, back)
     if a.rank ~= b.rank then return a.rank < b.rank end
     return a.text < b.text
   end)
-  picker(heading, rows, true, nil, function(r) done(r.value) end, back)
+  picker(heading, rows, true, E.chests and "new bees in the chest show up within a minute", function(r) done(r.value) end, back)
 end
 
 local function pickResource(heading, done, back)
@@ -310,8 +311,8 @@ function mainPage.draw()
 end
 
 setupPage = {}
-local function choose(setting, ctype)           -- next address in the list
-  local list, at = E.list(ctype), 0
+local function choose(setting, list)            -- next address in the list
+  local at = 0
   for i, addr in ipairs(list) do if addr == E.cfg[setting] then at = i end end
   E.cfg[setting] = list[at + 1] or ""
 end
@@ -349,13 +350,18 @@ function setupPage.draw()
   setting("Warn after", c.warn_minutes == 0 and "never" or c.warn_minutes .. " min",
     "when a bee works but its resource does not grow (0 = never)",
     numeric("warn_minutes", "Warn after how many minutes? (0 = never)", 100000))
-  setting("Use queens from ME", c.use_queens and "yes" or "no",
+  setting("Use mated queens", c.use_queens and "yes" or "no",
     "a mated queen hides her mate, so she could be a hybrid mother",
     function() c.use_queens = not c.use_queens E.save() end)
-  setting("ME Interface", c.me == "" and "automatic" or c.me:sub(1, 8), "the one that touches the robot; click for the next",
-    function() choose("me", "me_interface") E.save() E.load() end)
-  setting("Database Upgrade", c.database == "" and "automatic" or c.database:sub(1, 8), "click for the next one",
-    function() choose("database", "database") E.save() E.load() end)
+  setting("ME Interface", c.me == "" and "automatic" or c.me:sub(1, 8), E.chests and "reads how much you have; click for the next" or "the one that touches the robot; click for the next",
+    function() choose("me", (E.readers())) E.save() E.load() end)
+  if E.chests then
+    put(2, y, "Bees are kept in the chest next to the robot", GREEN, nil, w - 2)
+    y = y + 1
+  else
+    setting("Database Upgrade", c.database == "" and "automatic" or c.database:sub(1, 8), "click for the next one",
+      function() choose("database", E.list("database")) E.save() E.load() end)
+  end
   for _, e in ipairs(E.errors) do if y < h then put(2, y, "! " .. e, T.err, nil, w - 2) y = y + 1 end end
   if #E.apiaries > 0 then
     put(2, y, ("%d apiaries, %d robots connected"):format(#E.apiaries, #E.robots), GREEN, nil, w - 2)

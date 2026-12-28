@@ -18,23 +18,39 @@ Only a robot with OpenComputers' **Beekeeper Upgrade** can. It never moves: it s
 
 One robot serves up to 4 apiaries, fewer is fine.
 
+## Where the bees are kept: chest or ME
+
+The robot looks for a chest below, above or in front of it when it starts.
+
+- **Chest found:** all bees are kept there. Put the chest where the picture shows the ME Interface.
+  You need no Database Upgrade and no ME Interface at the robot. Any chest with 9 slots or more works,
+  also Forestry's Apiarist's Chest. The amounts of your resources are still read from ME, so an adapter
+  must touch one ME Interface, Dual Interface (full block) or ME Controller anywhere in that network.
+- **No chest:** the bees are kept in ME, as described under Parts.
+
+With a chest every apiary needs the Automation Upgrade. Without it princess and drones leave together
+with the combs and do not come back to the chest. With several robots, give each one its own chest with
+its own bees, or none of them a chest. After placing or removing the chest press
+Setup > Reload files and hardware. New bees in the chest show up in the app within a minute.
+
 ## Parts
 
 **Robot** (tier 2 case or better): Beekeeper Upgrade, Inventory Controller Upgrade, Inventory Upgrade,
 Wireless Network Card, screen, keyboard, CPU, memory, EEPROM (Lua BIOS), hard disk with OpenOS.
 
 **Around it**
-- **ME Interface** (full block) under the robot. Leave its slots empty, use it for nothing else.
+- A **chest** under the robot, or an **ME Interface** (full block) there. Leave the slots of the interface
+  empty, use it for nothing else.
 - **Charger** on top of the robot, with power and a redstone signal (a lever).
 - An **adapter** touching each apiary.
-- An **adapter** touching the ME Interface, with a **Database Upgrade** inside. One adapter can touch
+- An **adapter** touching an ME Interface; without a chest it also needs a **Database Upgrade** inside. One adapter can touch
   both the interface and an apiary.
 - Each apiary: **Automation Upgrade**, plus the speed and production upgrades you want.
   Its output must go to your comb processing or ME. Turn its auto-output on.
 
 **Main computer**: Wireless Network Card, and a cable connection to those adapters (or a P2P tunnel, below).
 
-Bees must be **scanned** and **pure** (both species genes the same): 1 princess + at least 1 drone in ME.
+Bees must be **scanned** and **pure** (both species genes the same): 1 princess + at least 1 drone in the chest or ME.
 
 ## Without cables
 
@@ -77,7 +93,7 @@ Setup > Reload files and hardware.
 - If the apiary stops right after mating, it runs one more cycle, so you get princess and drone back.
 - The species is checked twice: by the computer in the database, and by the robot with the bees in its
   hands. Unscanned, hybrid or different bees are refused. The apiary is emptied before new bees go in.
-- Any bee found inside an apiary at the start that is not needed goes to ME.
+- Any bee found inside an apiary at the start that is not needed goes to the chest or ME.
 - A bee that cannot work in your biome is taken out and tried again after 10 minutes.
 - It keeps running when minimized, and after closing with X. **Pause** stops the apiaries.
 - After a reboot of the main computer, open the app once. If the computer is off, apiaries keep working.
