@@ -307,6 +307,10 @@ function generalPage.draw()
   button(button(2, 2, "Back", function() open(overview) end), 2, "Search again", function() E.load() end)
   line(4, " USED BY ALL GRADES   (click to choose another one)", T.headerText, T.header)
   device(5, "ME network", E.cfg.me, E.networks(), E.me, E.setNetwork)
+  if not E.me then
+    put(2, 7, E.flatOnly and "That is a flat interface on a cable. It cannot be read: use the full block."
+      or "Put an Adapter next to an ME Controller, ME Interface or Dual Interface (full block)", T.warn, nil, w - 2)
+  end
   put(2, 6, "Purification Plant", nil, nil, 22)
   put(24, 6, E.plant and E.plant:sub(1, 8) .. "  connected" or "not connected (only needed for better hints)",
     E.plant and GREEN or GRAY, nil, w - 23)
@@ -333,7 +337,7 @@ function helpPage(u)
     end
     rows(u.mod.help or {})
     rows({ "ALL GRADES", " - OC cable from adapters and transposers to the computer",
-      " - Adapter on an ME Interface or ME Controller to see your stock",
+      " - Adapter on an ME Controller, ME or Dual Interface (full block)",
       " - Link each unit to the plant with a Data Stick, plant switched on",
       " - Pause and Switch off always let the running cycle finish" })
   end

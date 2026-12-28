@@ -16,7 +16,7 @@ every cycle. The other grades are listed on the overview with their stock. To ad
 | Input hatch for PAC | its **front** touches the transposer; nothing else may fill it |
 | Second input hatch | grade 2 water |
 | Output hatch | room for 900,000 L of Flocculation Waste Liquid (ZPM or better) plus one for the water |
-| Adapter | touching an ME Interface or ME Controller (only needed for stock numbers and the stop amount) |
+| Adapter | touching an ME Controller, ME Interface or Dual Interface, as a **full block**, not the flat one on a cable (only needed for stock numbers and the stop amount) |
 
 Join both adapters and the transposer to the computer with OC cable. The unit must be linked to the
 Water Purification Plant with a Data Stick, and the plant must be switched on.

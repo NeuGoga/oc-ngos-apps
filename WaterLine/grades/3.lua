@@ -64,7 +64,7 @@ function G.setup(K, u)
   local s = sides[c.source]
   u.viaME = s and (s.name:lower():find("interface", 1, true) ~= nil or s.capacity < DOSE) or false
   if u.viaME and not K.E.me then
-    K.missing(u, "PAC comes from ME: put an Adapter next to an ME Interface or ME Controller")
+    K.missing(u, "PAC comes from ME: put an Adapter next to an ME or Dual Interface (full block)")
   end
   u.rate = tonumber((K.call(u.dev.transposer, "getFluidTransferRate"))) or 16000
   u.speed = u.rate * 0.7               -- replaced by the measured speed after the first dose

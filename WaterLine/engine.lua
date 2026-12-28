@@ -118,9 +118,18 @@ function E.machines(word)
   return out
 end
 
+-- Everything that can read an ME network: controller, ME Interface, Dual Interface
+-- ("fluid_interface"). Flat interfaces on a cable are "me_interface" too, but cannot.
 function E.networks()
-  local out = E.find("me_controller")
-  for _, addr in ipairs(E.find("me_interface")) do out[#out + 1] = addr end
+  local out = {}
+  E.flatOnly = false
+  for addr, ctype in component.list() do
+    local ok, methods = pcall(component.methods, addr)
+    if ok and methods and methods.getFluidsInNetwork ~= nil then out[#out + 1] = addr
+    elseif ctype == "me_interface" or ctype == "aemultipart" then E.flatOnly = true end
+  end
+  table.sort(out)
+  if #out > 0 then E.flatOnly = false end
   return out
 end
 
