@@ -22,5 +22,11 @@
     name = "BeeManager",
     desc = "Keeps resources stocked by swapping bees in Industrial Apiaries (beta, needs a robot)",
     manifest = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/BeeManager/manifest.tbl"
+  },
+  {
+    id = "WaterLine",
+    name = "WaterLine",
+    desc = "Runs the purified water line, grade 3 for now (beta, needs a transposer)",
+    manifest = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/WaterLine/manifest.tbl"
   }
 }
