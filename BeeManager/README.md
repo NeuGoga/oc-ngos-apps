@@ -132,7 +132,8 @@ used only when both are pure and of the same species. Setup > Use mated queens a
 
 Keep **one upgrade slot of every apiary free** and put spare Industrial Apiary upgrades into the bee chest
 (a normal chest; an Apiarist's Chest takes only bees). The robot puts in what a bee needs and takes it back
-together with the bee. It never touches the cards you put in yourself.
+together with the bee. It never touches the cards you put in yourself, except
+after **Hard restart**.
 
 | Problem | Upgrades it uses |
 |---|---|
@@ -196,6 +197,9 @@ comb always work. Setup > No special comb switches this off.
 - **Make now** (click a row): this resource goes first. If no apiary is free, the one with the least urgent work gives way
   after its cycle. It ends when the wanted amount is there; if it was there already, it runs until **Stop making it now**.
   The last one pressed goes first.
+- **Hard restart**: for when the robot or its cards are in a muddle after a restart. The robot looks at every apiary again,
+  brings all bees and all climate, light, night, seal and open sky cards to the chest (also those you put in yourself),
+  forgets what it had noted and loads anew. Each apiary finishes its cycle first. Lists and settings stay.
 - **Setup**: percent for restarting, taking turns, warnings, which ME Interface and Database to use.
 
 Everything is saved in `/etc/bees/`; you can edit those files by hand too, then press

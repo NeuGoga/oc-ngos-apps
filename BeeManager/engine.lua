@@ -23,7 +23,7 @@ local DEFAULTS = { resume = 90, rotate_minutes = 0, warn_minutes = 30, use_queen
 local E = { apiaries = {}, items = {}, log = {}, errors = {}, robots = {}, bees = {}, targets = {},
             cfg = {}, blocked = {}, trusted = {}, fits = {}, sleeping = {}, unfit = {}, clock = 0, paused = false, status = "Starting" }
 E.DEFAULTS = DEFAULTS
-E.VERSION = 13                                     -- change it here and in app.lua together
+E.VERSION = 14                                     -- change it here and in app.lua together
 
 ---------------------------------------------------------------- helpers
 local function say(text)
@@ -88,13 +88,28 @@ local function writeTable(name, comment, t)
 end
 
 local function saveState()
-  local t = { trusted = E.trusted, inside = {}, fits = E.fits, cards = {} }
+  local t = { trusted = E.trusted, inside = {}, fits = E.fits, cards = {}, clean = {}, robots = E.known }
+  for _, name in ipairs({ "inside", "cards", "clean" }) do      -- apiaries of a robot that did not answer this time
+    for machine, x in pairs((E.others or {})[name] or {}) do t[name][machine] = x end
+  end
   for _, a in ipairs(E.apiaries) do
-    t.cards[a.machine] = a.cards
+    t.cards[a.machine], t.clean[a.machine] = a.cards, a.clean
     t.inside[a.machine] = a.loaded and { bee = a.bee, item = a.item, paired = a.paired, pos = a.pos, side = a.side, plan = a.plan } or a.before
   end
-  local h = io.open(DIR .. "state", "w")
-  if h then h:write(serial.serialize(t)); h:close() end
+  local text = serial.serialize(t)
+  for _, name in ipairs({ "state", "state.old" }) do            -- twice: the power can fail while it writes
+    local h = io.open(DIR .. name, "w")
+    if h then h:write(text); h:close() end
+  end
+end
+local function loadState()
+  for _, name in ipairs({ "state", "state.old" }) do
+    local h = io.open(DIR .. name, "r")
+    local ok, t = pcall(serial.unserialize, h and h:read("*a") or "")
+    if h then h:close() end
+    if ok and type(t) == "table" then return t end
+  end
+  return {}
 end
 
 local function buildItems()
@@ -450,6 +465,7 @@ function E.stepUpdate()
   end
 end
 
+local ownCards                                   -- the kinds the robot uses, see below
 local function bees(n, d)
   local t = {}
   if n then t[1] = n.label end
@@ -482,6 +498,12 @@ local function unload(a)
         if E.cfg.facing ~= "" then say("If this repeats: is Setup > Robot looks the right direction?") end
       end
       if r.queen and r.queen.kind == "queen" and a.paired then E.trusted[a.bee] = true end
+      if a.clean and a.robot.chest then           -- hard restart: not what was noted counts, but what is in there
+        r = ask(a.robot, "cards", { side = a.side, pos = a.pos })
+        if not r.ok then return false, r.bad end
+        a.cards = ownCards(r.installed)
+        if a.cards then say(("%s: cards out: %s"):format(a.name, E.cardText(a.cards))) end
+      end
       if a.cards then                             -- the cards go home together with the bees
         r = ask(a.robot, "cards", { side = a.side, pos = a.pos, take = a.cards })
         if not r.ok then return false, r.bad end
@@ -495,6 +517,7 @@ local function unload(a)
     if not again then
       if a.found ~= "" then say(("%s: back to %s: %s"):format(a.name, a.robot.chest and "the chest" or "ME", a.found)) end
       a.bee, a.item, a.loaded, a.empty, a.note, a.plan = nil, nil, false, true, nil, nil
+      a.clean = nil
       saveState()
       return true
     end
@@ -575,6 +598,13 @@ local CARD = { plains = 32210, light = 32211, winter = 32213, dryer = 32214, hum
   desert = 32219, cooler = 32220, seal = 32222, jungle = 32224, ocean = 32226, sky = 32227, heater = 32228, unlight = 32231 }
 local CARD_NAME = {}
 for name, id in pairs(CARD) do CARD_NAME[id] = name end
+function ownCards(installed)
+  local list = {}
+  for _, c in ipairs(installed or {}) do
+    if CARD_NAME[c[1]] and c[1] ~= CARD.pollen then list[#list + 1] = { c[1], c[2] } end
+  end
+  return list[1] and list or nil
+end
 
 function E.cardText(list)
   local t = {}
@@ -781,8 +811,10 @@ local function planFor(a, needed)
   local free = a.slots.free - (needed or 0)
   local list = climateCards(w.exact, a.y, free, a.robot.cards or {}, a.slots.fixed)
   if list then return { cards = list, climate = climateKey(w) } end
+  local others = {}                              -- the player's, or forgotten in there
+  for id, n in pairs(a.slots.fixed) do if CLIMATE[id] or LADDER[id] then others[#others + 1] = { id, n } end end
+  if others[1] then return { why = "needs " .. select(2, E.specialText(w)) .. ", but " .. E.cardText(others) .. " is in there (Hard restart takes it out)" } end
   local ideal, slots = climateCards(w.exact, a.y, 4, nil, a.slots.fixed)
-  if not ideal then return { why = "the cards you left in this apiary make another climate" } end
   if slots > free then
     return { why = ("needs %s: %d free slots, there %s %d"):format(E.cardText(ideal), slots, free == 1 and "is" or "are", math.max(0, free)) }
   end
@@ -842,11 +874,18 @@ local function setCards(a, list, hold)
   saveState()                                    -- before the robot moves: a crash must not lose a card
   local r = ask(a.robot, "cards", { side = a.side, pos = a.pos, take = old, put = list, hold = hold })
   if not r.ok then return false, r end
-  local all = #r.placed == #list
+  -- A robot that lost power before it could answer does the job twice and then reports 0 cards. So what
+  -- really is in there counts, less the player's own cards.
+  local got, all = {}, true
+  for _, c in ipairs(r.placed) do got[c[1]] = c[2] end
+  if a.slots then
+    for _, c in ipairs(r.installed or {}) do got[c[1]] = math.max(got[c[1]] or 0, c[2] - (a.slots.fixed[c[1]] or 0)) end
+  end
   a.cards = nil
-  for i, c in ipairs(r.placed) do
-    all = all and c[2] == list[i][2]
-    if c[2] > 0 then a.cards = a.cards or {} a.cards[#a.cards + 1] = c end
+  for _, c in ipairs(list) do
+    local n = got[c[1]] or 0
+    all = all and n == c[2]
+    if n > 0 then a.cards = a.cards or {} a.cards[#a.cards + 1] = { c[1], n } end
   end
   saveState()
   return all, r
@@ -873,7 +912,7 @@ local function prepareCards(a)
     return
   end
   local fixed, mine = {}, {}
-  for _, c in ipairs(a.cards or {}) do mine[c[1]] = c[2] end
+  for _, c in ipairs(a.cards or {}) do mine[c[1]] = math.max(mine[c[1]] or 0, c[2]) end
   a.slots, a.guess = { free = r.free, fixed = fixed }, nil
   for _, c in ipairs(r.installed or {}) do
     local left = c[2] - (mine[c[1]] or 0)
@@ -1582,6 +1621,18 @@ local function connect()
     robots[#robots + 1] = r
   end
   replies = {}
+  local saved = loadState()
+  -- one that is in the middle of a job answers when it is done
+  E.known = E.known or saved.robots or {}
+  for i = #E.known, 1, -1 do
+    local r, here = { address = E.known[i] }, false
+    for _, x in ipairs(robots) do here = here or x.address == r.address end
+    if not here then
+      E.status = "Waiting for robot " .. r.address:sub(1, 4) .. "..."
+      r.version = ask(r, "info", nil, 6).version
+      if r.version then robots[#robots + 1] = r else table.remove(E.known, i) end
+    end
+  end
   E.found = robots                               -- also those that cannot work yet
   table.sort(robots, function(a, b) return a.address < b.address end)
   for _, r in ipairs(robots) do
@@ -1643,22 +1694,26 @@ local function connect()
   end
   if #problems > 0 then return problems end
 
-  local h = io.open(DIR .. "state", "r")
-  local saved = h and serial.unserialize(h:read("*a")) or {}
-  if h then h:close() end
   E.trusted, E.fits = saved.trusted or {}, saved.fits or {}
   for _, fit in pairs(E.fits) do                 -- up to 0.9.6 a Pollen Scrubber was taken for a help against missing flowers
     for i = #(fit.needs or {}), 1, -1 do if fit.needs[i][1] == CARD.pollen then table.remove(fit.needs, i) end end
   end
+  E.known, E.others = {}, { inside = saved.inside or {}, cards = saved.cards or {}, clean = saved.clean or {} }
+  for i, r in ipairs(robots) do E.known[i] = r.address end
+  if E.fresh then E.fits = {} end
   for _, a in ipairs(apiaries) do
     a.before = (saved.inside or {})[a.machine]
     a.cards = (saved.cards or {})[a.machine]
     -- the direction was changed: what was noted for this machine happened in another one
     if a.before and (a.before.pos ~= a.pos or a.before.side ~= a.side) then a.before = nil end
+    a.clean = E.fresh or (saved.clean or {})[a.machine]
+    if a.clean then a.before = nil end
+    for _, t in pairs(E.others) do t[a.machine] = nil end
     if not a.automated then say(a.name .. ": WARNING needs an Automation Upgrade, bees leave with the combs") end
     a.co = coroutine.create(function() apiaryLoop(a) end)
   end
   E.apiaries = apiaries
+  if E.fresh then saveState() E.fresh = nil end
   E.watch = E.chests and coroutine.create(watchChests) or nil
   say(("Ready: %d apiaries, %d robots, bees in %s"):format(#apiaries, #robots, E.chests and "a chest" or "ME"))
 end
@@ -1685,6 +1740,16 @@ function E.load()
       wait(8)
     end
   end)
+end
+
+-- Forgets what was noted about the apiaries. Everything is looked at again, bees and cards go back to the
+-- chest and are loaded from there. It is kept in the state file, so it also survives a reboot.
+function E.hardRestart()
+  if E.updater then return say("Hard restart: not while a robot gets its new program") end
+  E.fresh, E.paused = true, false
+  E.unfit, E.sleeping, E.mods = {}, {}, {}
+  say("Hard restart: every apiary is emptied and checked")
+  E.load()
 end
 
 local lastTime, nextScan, scanned, goodAt = computer.uptime(), 0, 0, -100

@@ -14,7 +14,7 @@ local GREEN, GRAY = 0x00FF00, 0x999999
 
 -- The engine stays in memory, so opening the app again shows the same one.
 -- After an update the old one must go: the bees keep working, the new one looks where they are.
-local VERSION = 13
+local VERSION = 14
 local E, paused = _G.beemanager, nil
 if E and E.VERSION ~= VERSION then
   E.stop()
@@ -67,7 +67,7 @@ end
 local function clear(y1, y2) for y = y1, y2 do line(y, "") end end
 
 ---------------------------------------------------------------- pages
-local mainPage, setupPage, editPage
+local mainPage, setupPage, editPage, restartPage
 
 local function open(p) page, scroll, fresh = p, 0, true end
 
@@ -332,6 +332,7 @@ function mainPage.draw()
   x = button(x, 2, "+ Add", addNew)
   x = button(x, 2, "Special combs", specialList)
   x = button(x, 2, "Setup", function() open(setupPage) end)
+  x = button(x, 2, "Hard restart", function() open(restartPage) end)
   x = button(x, 2, "Up", function() scroll = math.max(0, scroll - 5) end)
   x = button(x, 2, "Down", function() scroll = scroll + 5 end)
   put(x, 2, "click a row", GRAY, nil, w - x + 1)
@@ -424,6 +425,21 @@ function mainPage.draw()
   x = button(math.max(24, w - 27), h - 4, "Older", function() back = back + 4 end)
   x = button(x, h - 4, "Newer", function() back = back - 4 end)
   button(x, h - 4, "Open", function() open(logPage) end)
+end
+
+restartPage = {}
+function restartPage.draw()
+  title("Hard restart")
+  clear(2, h)
+  for i, text in ipairs({ "For when the robot or its upgrade cards are in a muddle.", "",
+    "- the robot looks for the chest and every apiary again",
+    "- each apiary finishes its cycle, then its bees go back to the chest",
+    "- all climate, light, night, seal and open sky cards go to the chest too,",
+    "  also those you put in yourself. Speed, production and automation stay",
+    "- what was noted about bees and cards is forgotten, then loading starts anew", "",
+    "Your lists and settings stay as they are." }) do put(2, 3 + i, text, nil, nil, w - 2) end
+  local x = button(2, 14, "Restart now", function() E.hardRestart() open(mainPage) end)
+  button(x, 14, "Back", function() open(mainPage) end)
 end
 
 setupPage = {}
