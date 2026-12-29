@@ -14,7 +14,7 @@ local GREEN, GRAY = 0x00FF00, 0x999999
 
 -- The engine stays in memory, so opening the app again shows the same one.
 -- After an update the old one must go: the bees keep working, the new one looks where they are.
-local VERSION = 15
+local VERSION = 16
 local E, paused = _G.beemanager, nil
 if E and E.VERSION ~= VERSION then
   E.stop()
@@ -72,7 +72,7 @@ local mainPage, setupPage, editPage, restartPage
 local function open(p) page, scroll, fresh = p, 0, true end
 
 -- Search list: type a part of the name, then click or press Enter.
--- rows: { text, right, color, value }.  free = the typed text itself may be used.
+-- rows: { text, right, color, value } or just a text, that needs less memory.  free = the typed text itself may be used.
 local function picker(heading, rows, free, note, done, back)
   local p = { text = "", at = 1, top = 0 }
   local shown
@@ -80,24 +80,29 @@ local function picker(heading, rows, free, note, done, back)
     shown = {}
     local words = {}
     for word in unicode.lower(p.text):gmatch("%S+") do words[#words + 1] = word end
+    -- names that start with the typed text first, then names that contain it, then the rest
+    local typed, second, third = unicode.lower(p.text), {}, {}
     for _, r in ipairs(rows) do
-      r.search = r.search or unicode.lower(r.text .. " " .. (r.right or ""))
+      local plain = type(r) == "string"
+      local name = plain and r:lower() or unicode.lower(r.text)
+      if not plain then r.search = r.search or unicode.lower(r.text .. " " .. (r.right or "")) end
       local fits = true
-      for _, word in ipairs(words) do fits = fits and r.search:find(word, 1, true) end
+      for _, word in ipairs(words) do fits = fits and (plain and name or r.search):find(word, 1, true) end
       if fits then
-        shown[#shown + 1] = r
-        -- names that start with the typed text first, then names that contain it
-        local at = p.text ~= "" and unicode.lower(r.text):find(unicode.lower(p.text), 1, true)
-        r.order = #shown + (at == 1 and 0 or at and 1e5 or 2e5)
+        local at = typed == "" and 1 or name:find(typed, 1, true)
+        local list = at == 1 and shown or at and second or third
+        list[#list + 1] = r
       end
     end
-    table.sort(shown, function(a, b) return a.order < b.order end)
+    for _, r in ipairs(second) do shown[#shown + 1] = r end
+    for _, r in ipairs(third) do shown[#shown + 1] = r end
     if free and p.text ~= "" then
       shown[#shown + 1] = { text = p.text, right = "use exactly what I typed", value = p.text, typed = true }
     end
     p.at, p.top = 1, 0
   end
   filter()
+  local function choose(r) done(type(r) == "string" and { text = r, value = r, fluid = false } or r) end
   local size = h - 6
   local function move(by)
     p.at = math.max(1, math.min(#shown, p.at + by))
@@ -114,8 +119,9 @@ local function picker(heading, rows, free, note, done, back)
       local r, y = shown[p.top + i], 4 + i
       if r then
         local selected = p.top + i == p.at
-        line(y, (" %s %s"):format(cut(r.text, r.narrow or 30), r.right or ""), r.color, selected and T.accent or nil)
-        area(1, w, y, function() done(r) end)
+        if type(r) == "string" then line(y, " " .. r, nil, selected and T.accent or nil)
+        else line(y, (" %s %s"):format(cut(r.text, r.narrow or 30), r.right or ""), r.color, selected and T.accent or nil) end
+        area(1, w, y, function() choose(r) end)
       else
         line(y, "")
       end
@@ -123,7 +129,7 @@ local function picker(heading, rows, free, note, done, back)
     clear(5 + size, h)
   end
   function p.key(char, code)
-    if code == 28 then if shown[p.at] then done(shown[p.at]) end
+    if code == 28 then if shown[p.at] then choose(shown[p.at]) end
     elseif code == 14 then p.text = unicode.sub(p.text, 1, -2) filter()
     elseif code == 200 then move(-1)
     elseif code == 208 then move(1)
@@ -195,16 +201,24 @@ local function pickBee(heading, done, back)
   picker(heading, rows, true, E.chests and "new bees in the chest show up within a minute", function(r) done(r.value) end, back)
 end
 
+-- Reading ME takes a moment and memory: the last page must be gone by then, so it is done after drawing.
 local function pickResource(heading, done, back)
-  local rows, names, note = {}, {}, "ME network not connected yet, type the exact name"
-  if E.me then names, note = E.listItems() end
-  for _, n in ipairs(names) do
-    rows[#rows + 1] = { text = n.text, right = n.fluid and "fluid, in litres" or "", fluid = n.fluid, value = n.text }
+  local p = {}
+  function p.draw()
+    title(heading)
+    clear(2, h)
+    put(2, 4, "Reading what is in the ME network...", T.warn, nil, w - 2)
   end
-  for _, it in ipairs(E.items) do
-    rows[#rows + 1] = { text = it.name, right = "already in your list", color = GREEN, value = it.name, fluid = it.fluid }
+  function p.after()
+    local rows, fluids, note = {}, {}, "ME network not connected yet, type the exact name"
+    if E.me then rows, fluids, note = E.listItems() end
+    for _, name in ipairs(fluids) do rows[#rows + 1] = { text = name, right = "fluid, in litres", fluid = true, value = name } end
+    for _, it in ipairs(E.items) do
+      rows[#rows + 1] = { text = it.name, right = "already in your list", color = GREEN, value = it.name, fluid = it.fluid }
+    end
+    picker(heading, rows, true, note, function(r) done(r.value, r.fluid) end, back)
   end
-  picker(heading, rows, true, note, function(r) done(r.value, r.fluid) end, back)
+  open(p)
 end
 
 local function saveAndShow(name)
@@ -529,6 +543,7 @@ while true do
     buttons = {}
     if fresh then clear(2, h) fresh = false end    -- nothing of the last page may stay
     page.draw()
+    if page.after then page.after() nextDraw = 0 end
   end
   local ev
   if ngos then ev = { coroutine.yield() } else ev = { event.pull(0.5) } end

@@ -23,7 +23,7 @@ local DEFAULTS = { resume = 90, rotate_minutes = 0, warn_minutes = 30, use_queen
 local E = { apiaries = {}, items = {}, log = {}, errors = {}, robots = {}, bees = {}, targets = {},
             cfg = {}, blocked = {}, trusted = {}, fits = {}, sleeping = {}, unfit = {}, clock = 0, paused = false, status = "Starting" }
 E.DEFAULTS = DEFAULTS
-E.VERSION = 15                                     -- change it here and in app.lua together
+E.VERSION = 16                                     -- change it here and in app.lua together
 
 ---------------------------------------------------------------- helpers
 local function say(text)
@@ -245,27 +245,32 @@ function E.scanBees()
   return found
 end
 
--- Names for the search list. Two smaller questions need less memory than one.
+-- Names of everything in the ME network: items, fluids, note. The whole list at once would need about 1 KB
+-- of memory for each item, more than many computers have, and then NgOS dies with it. So it is read one by
+-- one and only the names stay. Some memory is kept back, so that there is enough to go on afterwards.
 function E.listItems()
-  local names, seen, note = {}, {}, nil
-  local function add(label, fluid)
-    local key = tostring(fluid) .. tostring(label)
-    if type(label) == "string" and not seen[key] then
-      seen[key] = true
-      names[#names + 1] = { text = label, fluid = fluid }
+  local items, fluids, note, reserve = {}, {}, nil, nil
+  local ok = pcall(function()
+    reserve = ("x"):rep(150000)
+    local seen, count, started = {}, 0, os.clock()
+    for _, f in ipairs(call(E.me, "getFluidsInNetwork") or {}) do
+      if type(f.label) == "string" and not seen[f.label] then seen[f.label] = true fluids[#fluids + 1] = f.label end
     end
-  end
-  for _, craftable in ipairs({ false, true }) do
-    local list = call(E.me, "getItemsInNetwork", { hasTag = false, isCraftable = craftable })
-    if type(list) ~= "table" then note = "Too many items to list, type the exact name" break end
-    for _, st in ipairs(list) do add(st.label, false) end
-  end
-  for _, f in ipairs(call(E.me, "getFluidsInNetwork") or {}) do add(f.label, true) end
-  table.sort(names, function(a, b)
-    if a.text ~= b.text then return a.text < b.text end
-    return a.fluid and not b.fluid
+    seen = {}
+    local each = call(E.me, "allItems")
+    if not each then note = "Cannot list the ME network, type the exact name" return end
+    for st in each do
+      local label = st.label
+      if type(label) == "string" and not st.hasTag and not seen[label] then seen[label] = true items[#items + 1] = label end
+      count = count + 1
+      if count >= 50000 or os.clock() - started > 2 then note = "Not all items are listed, you can type the exact name" break end
+    end
   end)
-  return names, note
+  reserve = nil
+  if not ok then note = "Not enough memory to list all items, you can type the exact name" end
+  table.sort(items)
+  table.sort(fluids)
+  return items, fluids, note
 end
 
 ---------------------------------------------------------------- talking to the robots
@@ -483,6 +488,7 @@ local function unload(a)
     if not ok then return false, err end
     local again = false
     ok, err = withRobot(a, function()
+      a.note = nil                                -- the error of the last try, this one starts now
       local r = ask(a.robot, "pull", { side = a.side, pos = a.pos, output = a.blocks })
       if not r.ok then return false, r.bad end
       if r.queen and r.queen.kind == "queen" and not acceptQueen then
@@ -1462,6 +1468,7 @@ local function apiaryLoop(a)
         a.state, a.note = "PROBLEM", err
         say(a.name .. ": " .. tostring(err))
         wait(20)
+        if E.lock then a.note = "waiting for the robot, last try: " .. tostring(err) end
         ok, err = unload(a)
       end
     end
