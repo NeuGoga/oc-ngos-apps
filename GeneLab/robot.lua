@@ -12,7 +12,7 @@ local computer  = require("computer")
 local event     = require("event")
 local serial    = require("serialization")
 
-local VERSION, PORT = 1, 4478
+local VERSION, PORT = 2, 4478
 local CFG, STATE = "/etc/genelab.cfg", "/etc/genelab.state"
 
 local function part(name)
@@ -53,6 +53,16 @@ local function say(text)
   log[#log + 1] = { n = logged, time = os.date("%H:%M"), text = text }
   if #log > 100 then table.remove(log, 1) end
   print(text)
+end
+
+-- Every move of the robot, for the page "Robot" in the app.
+local steps, stepped = {}, 0
+local function step(text)
+  local s = steps[#steps]
+  if s and s.text == text then s.times, s.time = s.times + 1, os.date("%H:%M") return end
+  stepped = stepped + 1
+  steps[#steps + 1] = { n = stepped, time = os.date("%H:%M"), text = text, times = 1 }
+  if #steps > 40 then table.remove(steps, 1) end
 end
 
 ---------------------------------------------------------------- item data: gzip, then NBT
@@ -226,7 +236,7 @@ end
 local hidden                                     -- the server does not show item data
 local function read(stack)
   if type(stack) ~= "table" or not stack.name or (stack.size or 0) < 1 then return nil end
-  local b = { label = stack.label, name = tostring(stack.name):lower(), size = stack.size, damage = stack.damage, tag = stack.tag }
+  local b = { label = stack.label, name = tostring(stack.name):lower(), size = stack.size, damage = stack.damage, tag = stack.tag, most = stack.maxSize or 64 }
   for _, kind in ipairs({ "princess", "queen", "drone" }) do
     if b.name:find("bee" .. kind, 1, true) then b.kind = kind end
   end
@@ -276,14 +286,19 @@ local place, heading, apiarySide, problems = {}, 0, nil, {}      -- place: name 
 local lookedAt = -100
 
 local function turnTo(turn)
-  local by = (turn - heading) % 4
-  if by == 3 then bot.turn(false)
-  else for _ = 1, by do bot.turn(true) end end
-  heading = turn
+  while heading ~= turn do
+    local left = (turn - heading) % 4 == 3
+    local ok, why = bot.turn(not left)           -- a turn that did not happen must not be counted
+    if not ok then error("the robot cannot turn: " .. tostring(why or "no energy, check the charger"), 0) end
+    heading = (heading + (left and 3 or 1)) % 4
+  end
 end
 local function face(what)
   local p = place[what] or error("no " .. what .. " next to the robot", 0)
-  if p.side == FRONT then turnTo(p.turn) end
+  if p.side == FRONT and heading ~= p.turn then
+    step("turns to the " .. what)
+    turnTo(p.turn)
+  end
   return p.side
 end
 
@@ -291,6 +306,7 @@ local function whatIs(side)
   local size = inv.getInventorySize(side)
   if type(size) ~= "number" then return nil end
   local name = tostring((inv.getInventoryName(side))):lower()
+  local function kind()
   if name:find("trash") then return "trash can" end
   if name:find("imprint") then return "imprinter" end
   if name:find("blockmachines") then return size >= 20 and "apiary" or nil end
@@ -298,14 +314,22 @@ local function whatIs(side)
   if name:find("acclimat") or size == 12 and not name:find("chest") then return "acclimatiser" end
   if size == 4 and name:find("gendustry") then return "imprinter" end
   if size >= 9 then return "chest" end
+  end
+  return kind(), name, size
 end
 
 local AUTOMATION = 32215
+local WHERE = { [0] = "front", "right", "back", "left" }         -- as the robot looked when the program started
+local sides, houses, looks = {}, 0, 0                            -- what the last look found, looks without success
 local function look()
-  lookedAt = computer.uptime()
+  lookedAt, looks = computer.uptime(), looks + 1
+  step("looks at all six sides")
   local found = {}
+  sides = {}
   local function add(side, turn)
-    local what = whatIs(side)
+    local what, name, size = whatIs(side)
+    local where = side == BOTTOM and "below" or side == TOP and "above" or WHERE[turn]
+    sides[#sides + 1] = { where = where, name = name and name:sub(1, 60), size = size, what = what, extra = what and found[what] and true or nil }
     if what and not found[what] then found[what] = { side = side, turn = turn } end
   end
   add(BOTTOM) add(TOP)
@@ -316,6 +340,7 @@ local function look()
     local _, none = keeper.canWork(side)
     if not none then count, apiarySide = count + 1, side end
   end
+  houses = count
   local function check(ok, text) if not ok then problems[#problems + 1] = text end end
   check(found.chest, "no chest next to the robot")
   check(found.imprinter, "no Genetic Imprinter next to the robot")
@@ -327,6 +352,7 @@ local function look()
       check(type(card) ~= "table" or card.damage ~= AUTOMATION, "take the Automation Upgrade out of the apiary, the bees must come out")
     end
   end
+  if #problems == 0 then looks = 0 end
   return #problems == 0
 end
 
@@ -342,20 +368,26 @@ local function freeSlot()
 end
 local function peek(what, slot) return read(inv.getStackInSlot(face(what), slot)) end
 -- take from a slot into an empty robot slot; returns that slot
+local chest, chestSize, chestOld = {}, 0, true
 local function grab(what, slot, count)
   local side, into = face(what), freeSlot()
   bot.select(into)
-  inv.suckFromSlot(side, slot, count or 64)
-  return bot.count(into) > 0 and into or nil
+  local _, why = inv.suckFromSlot(side, slot, count or 64)
+  local n = bot.count(into)
+  step(n > 0 and ("takes %d%s from the %s, slot %d"):format(n, what == "chest" and chest[slot] and " " .. tostring(chest[slot].label) or "", what, slot) or
+    ("could NOT take from the %s, slot %d%s"):format(what, slot, why and ": " .. tostring(why) or ""))
+  return n > 0 and into or nil
 end
 local function give(what, slot, from, count)
   local side, before = face(what), bot.count(from)
   bot.select(from)
-  inv.dropIntoSlot(side, slot, count or 64)
-  return before - bot.count(from)
+  local _, why = inv.dropIntoSlot(side, slot, count or 64)
+  local n = before - bot.count(from)
+  step(n > 0 and ("puts %d into the %s, slot %d"):format(n, what, slot) or
+    ("the %s did NOT take it, slot %d%s"):format(what, slot, why and ": " .. tostring(why) or ""))
+  return n
 end
 
-local chest, chestSize, chestOld = {}, 0, true
 local function eachStack(side)
   local ok, all = pcall(inv.getAllStacks, side)
   if ok and all then return all end
@@ -398,6 +430,7 @@ local function store(slot)
     end
   end
   if bot.count(slot) > 0 then bot.drop(side, 64) end
+  step(bot.count(slot) == 0 and ("%d %s into the chest"):format(b.size, b.label) or "the chest did NOT take " .. b.label)
   return bot.count(slot) == 0
 end
 local function throwAway(slot, why)
@@ -406,6 +439,7 @@ local function throwAway(slot, why)
   bot.select(slot)
   bot.drop(face("trash can"), 64)
   if bot.count(slot) > 0 then return store(slot) end
+  step(("%d %s into the trash can"):format(b.size, b.label))
   if why then say(("trash: %d %s (%s)"):format(b.size, b.label, why)) end
   return true
 end
@@ -580,7 +614,7 @@ local function isItem(b, what)
     if b.name == name and b.damage == 0 or not name:find(":") and b.name:find(name, 1, true) then return true end
   end
 end
-local function chestItems(what)
+local function chestItems(what)                  -- also without an acclimatiser
   local n = 0
   for _, b in pairs(chest) do if isItem(b, what) then n = n + b.size end end
   return n
@@ -605,7 +639,7 @@ local function setItems(plan)                    -- exactly these item kinds, on
         if not peek("acclimatiser", i) then free[#free + 1] = i end
       else
         want[keep] = nil
-        if b.size < (b.name == "minecraft:snowball" and 8 or 16) then     -- 16 snowballs are a full stack
+        if b.size < math.min(16, b.most / 2) then
           scan()
           local at = find(function(c) return c.tag == b.tag and c.name == b.name and c.damage == b.damage and 1 end)
           local slot = at and grab("chest", at, 64 - b.size)
@@ -976,14 +1010,49 @@ local function makeRoom()
   return gone
 end
 
+-- Why there is nothing to do, in words.
+local function idleReason()
+  if #st.queue > 0 then return "waiting for bees" end
+  local bee, hybrid
+  for _, b in pairs(chest) do
+    if b.bad then return "nothing to do: the genes of " .. b.label .. " cannot be read" end
+    if b.kind then
+      bee = true
+      if b.kind ~= "queen" and not pure(b) then hybrid = b end
+    end
+  end
+  if not bee then return "nothing to do: no bees in the chest" end
+  if not next(library) then return "nothing to do: only hybrids in the chest, pure bees are needed" end
+  if not cfg.auto then return "nothing to do: choose a bee in the app, or switch Auto on" end
+  local left
+  for uid, l in pairs(library) do
+    if not (l.readyPrincess > 0 and (l.ready >= wantedDrones(uid) or st.done[uid])) then
+      local why = cannot(uid) or skip[uid] and skip[uid].why
+      if why and (not left or l.name < left.name) then left = { name = l.name, why = why } end
+    end
+  end
+  return left and ("nothing to do: %s: %s"):format(left.name, left.why) or "nothing to do: every bee is finished"
+end
+local function showIdle()
+  show(idleReason(), #st.queue > 0 and st.queue[1].name .. ": " .. tostring(st.queue[1].why) or nil)
+end
+
 ---------------------------------------------------------------- one round
+local idleSince, apiaryAt, single                -- single: one round although it is paused
 local function round()                           -- returns how long to wait
   problem = nil
   if #problems > 0 or not place.chest then
-    if computer.uptime() - lookedAt > 10 then look() end
+    if computer.uptime() - lookedAt > math.min(60, 10 * looks) then look() end      -- not all the time: it turns once around
     if #problems > 0 then show("setup is not complete", problems[1]) return 3 end
   end
-  if cfg.paused then show("paused") return 2 end
+  if cfg.paused and not single then show("paused") return 2 end
+  -- Nothing to do: only watch the chest, without turning from machine to machine.
+  if idleSince and computer.uptime() - idleSince < 300 and not single then
+    scan()
+    count()
+    if not st.job and not nextJob() then showIdle() return 8 end
+  end
+  idleSince, single = nil, nil
 
   -- what is still in the hands: a queen belongs into the apiary, the rest into the chest
   for i = 1, bot.inventorySize() do
@@ -1012,7 +1081,10 @@ local function round()                           -- returns how long to wait
     if not ok then show(why, why) return 5 end
   end
   if st.pending > 0 or not st.busy then emptyImprinter() end
-  if emptyApiary() then return 0.5 end
+  if not st.acclimatise or computer.uptime() - (apiaryAt or -100) > 60 then
+    apiaryAt = computer.uptime()
+    if emptyApiary() then apiaryAt = nil return 0.5 end
+  end
   if st.acclimatise then
     if acclimatise() then return 0 end
     return 3
@@ -1045,7 +1117,8 @@ local function round()                           -- returns how long to wait
   if makeRoom() then scan() count() end
   if room() < 3 then show("the chest is full", "the chest is almost full, 3 free slots are needed") return 5 end
   if not st.job and not nextJob() then
-    show(#st.queue > 0 and "waiting for bees" or "nothing to do", #st.queue > 0 and st.queue[1].name .. ": " .. tostring(st.queue[1].why) or nil)
+    showIdle()
+    if st.pending == 0 then idleSince = computer.uptime() end
     return 8
   end
   show("next generation")
@@ -1054,7 +1127,32 @@ local function round()                           -- returns how long to wait
 end
 
 ---------------------------------------------------------------- radio
-local commands = {}
+local commands, wake, lastError = {}, false, nil
+-- Everything the robot sees, for the page "Robot".
+function commands.debug()
+  local bees = { princess = 0, drone = 0, queen = 0, hybrid = 0, bad = 0 }
+  local names, free, labwares = {}, 0, 0
+  for i = 1, chestSize do
+    local b = chest[i]
+    if not b then free = free + 1
+    elseif b.bad then bees.bad = bees.bad + b.size
+    elseif b.kind then
+      bees[b.kind] = bees[b.kind] + b.size
+      if not pure(b) then bees.hybrid = bees.hybrid + b.size end
+    elseif b.name:find("labware", 1, true) then labwares = labwares + b.size end
+  end
+  local hands = {}
+  for i = 1, bot.inventorySize() do
+    local n = bot.count(i)
+    if n > 0 then hands[#hands + 1] = n end
+  end
+  local list = {}
+  for i = math.max(1, #steps - 29), #steps do list[#list + 1] = { steps[i].time, steps[i].text:sub(1, 90), steps[i].times } end
+  return { sides = sides, houses = houses, looked = floor(computer.uptime() - lookedAt), problems = problems, bees = bees,
+    size = chestSize, free = free, labware = labwares, hot = chestItems("hot"), cold = chestItems("cold"), wet = chestItems("wet"), dry = chestItems("dry"),
+    hands = #hands, slots = bot.inventorySize(), steps = list, error = lastError,
+    memory = floor(computer.freeMemory() / 1024), total = floor(computer.totalMemory() / 1024), up = floor(computer.uptime() / 60) }
+end
 function commands.status(a)
   local new = {}
   for _, e in ipairs(log) do if e.n > (a.seen or 0) and e.n > logged - 40 then new[#new + 1] = e end end
@@ -1064,7 +1162,7 @@ function commands.status(a)
   for i, q in ipairs(st.queue) do if i <= 40 then queue[i] = { uid = q.uid, name = q.name, why = q.why } end end
   return { version = VERSION, status = status, problem = problem, job = st.job, gens = st.gens, progress = progress, queue = queue,
     waiting = #st.queue, pending = st.pending, template = template, cfg = cfg, log = new, logged = logged, places = names,
-    energy = floor(computer.energy() / computer.maxEnergy() * 100) }
+    energy = floor(computer.energy() / computer.maxEnergy() * 100), step = steps[#steps] and steps[#steps].text }
 end
 -- The bees in the chest, some at a time: a radio message holds 8 KB.
 function commands.bees(a)
@@ -1106,7 +1204,8 @@ function commands.set(a)
   return { ok = true }
 end
 function commands.forget() st.busy, st.pending, st.foreign, st.acclimatise, st.motherGen = nil, 0, nil, nil, nil save() return { ok = true } end
-function commands.look() problems, lookedAt = { "looking around" }, -100 return { ok = true } end
+function commands.look() problems, lookedAt, looks = { "looking around" }, -100, 0 return { ok = true } end
+function commands.step() single = true return { ok = true } end
 
 local last = {}                                  -- a repeated request gets the old answer
 local function onRadio(_, _, from, port, _, tag, id, cmd, args)
@@ -1115,6 +1214,7 @@ local function onRadio(_, _, from, port, _, tag, id, cmd, args)
     local ok, reply = pcall(commands[cmd], serial.unserialize(args or "{}") or {})
     if not ok then reply = { bad = tostring(reply) } end
     last[from] = { id = id, text = serial.serialize(reply) }
+    if cmd ~= "status" and cmd ~= "bees" and cmd ~= "debug" then wake = true end      -- an order: do not sleep on
   end
   modem.send(from, PORT, "gene!", id, last[from].text)
 end
@@ -1124,14 +1224,24 @@ if modem.isWireless() then pcall(modem.setStrength, 400) end
 if _G.genelabRadio then event.ignore("modem_message", _G.genelabRadio) end
 _G.genelabRadio = onRadio
 event.listen("modem_message", onRadio)
-print("GeneLab robot ready. Ctrl+C stops it.")
+print("GeneLab robot, version " .. VERSION .. ". Ctrl+Alt+C stops it.")
+print("It waits for orders: open GeneLab on the main computer.")
 
 local lastProblem
+local function trace(e)                          -- where a real program error happened
+  if type(e) == "table" then e = e.reason or "stopped" end
+  e = tostring(e)
+  if e:find("^%S+:%d+:") and debug and debug.traceback then lastError = { time = os.date("%H:%M"), text = debug.traceback(e, 2):sub(1, 700) }
+  else lastError = { time = os.date("%H:%M"), text = e:sub(1, 700) } end
+  return e
+end
 while true do
-  local ok, wait = pcall(round)
+  local ok, wait = xpcall(round, trace)
   if not ok then
     if tostring(wait):find("interrupted") then break end
-    show("error", tostring(type(wait) == "table" and wait.reason or wait))
+    show("error", wait)
+    step("ERROR: " .. wait)
+    idleSince = nil
     chestOld, wait = true, 5
     if tostring(problem):find("next to the robot") then problems = { problem } end
   end
@@ -1142,7 +1252,12 @@ while true do
   end
   -- somebody may put something into the chest at any time
   if not st.busy or computer.uptime() % 30 < 3 then chestOld = true end
-  if not pcall(os.sleep, math.max(0.05, wait or 1)) then break end       -- Ctrl+C
+  local till, stop = computer.uptime() + math.max(0.05, wait or 1), false
+  repeat
+    if not pcall(os.sleep, math.max(0.05, math.min(1, till - computer.uptime()))) then stop = true break end       -- Ctrl+Alt+C
+  until wake or computer.uptime() >= till
+  if stop then break end
+  wake = false
 end
 event.ignore("modem_message", onRadio)
 _G.genelabRadio = nil

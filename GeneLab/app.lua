@@ -81,6 +81,13 @@ local function loadBees(from)
   end)
 end
 
+local robotPage, D = { back = 0 }, nil           -- D: what the robot sees
+local NEED = 2                                   -- the robot program this app belongs to
+local function loadDebug()
+  if S and S.version >= NEED then ask("debug", nil, function(r) if r.sides then D, robotPage.bad = r, nil else robotPage.bad = r.bad end end) end
+end
+local UPDATE = "wget -f https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/GeneLab/robot.lua /home/genelab.lua"
+
 ---------------------------------------------------------------- drawing
 local buttons, page, fresh = {}, nil, true
 
@@ -168,6 +175,7 @@ function mainPage.draw()
   local x = button(2, 2, "Bees", function() loadBees() open(beePage) end)
   x = button(x, 2, "Template", function() open(templatePage) end)
   x = button(x, 2, "Setup", function() open(setupPage) end)
+  x = button(x, 2, "Robot", function() loadDebug() open(robotPage) end)
   if S then
     x = button(x, 2, S.cfg.paused and "Start" or "Pause", function() set("paused", not S.cfg.paused) end)
     x = button(x, 2, "Auto: " .. (S.cfg.auto and "on" or "off"), function() set("auto", not S.cfg.auto) end)
@@ -185,8 +193,9 @@ function mainPage.draw()
   local y = 4
   if silent > 45 then line(y, " No answer from the robot for " .. math.floor(silent) .. " s", T.err)
   else line(y, " Robot: " .. S.status, S.problem and T.warn or GREEN) end
-  line(y + 1, S.problem and "  ! " .. S.problem or S.energy < 20 and "  ! robot battery " .. S.energy .. " %, check the charger" or "", T.err)
-  line(y + 2, "")
+  line(y + 1, S.problem and "  ! " .. S.problem or S.energy < 20 and "  ! robot battery " .. S.energy .. " %, check the charger" or
+    S.version < NEED and "  ! the robot runs an old program, press Robot" or "", T.err)
+  line(y + 2, S.step and "  last step: " .. S.step or "", GRAY)
   y = y + 3
   if S.job then
     line(y, "")
@@ -359,6 +368,67 @@ function setupPage.draw()
   clear(y + 4, h)
 end
 
+local PARTS = { "chest", "imprinter", "apiary", "trash can", "acclimatiser" }
+function robotPage.wheel(by) robotPage.back = robotPage.back + by end
+function robotPage.draw()
+  title("What the robot sees and does")
+  local x = button(2, 2, "Back", function() open(mainPage) end)
+  if S and S.version >= NEED then
+    x = button(x, 2, "Look around", function() ask("look") status() loadDebug() end)
+    x = button(x, 2, S.cfg.paused and "Start" or "Pause", function() set("paused", not S.cfg.paused) end)
+    if S.cfg.paused then x = button(x, 2, "One step", function() ask("step") status() loadDebug() end) end
+  end
+  put(x, 2, "", nil, nil, w - x + 1)
+  line(3, "")
+  if not S then line(4, " No robot yet", T.warn) clear(5, h) return end
+  if S.version < NEED then
+    line(4, " The robot runs an old program. Type this on the robot, then restart it:", T.warn)
+    line(5, "")
+    for i = 0, 2 do line(6 + i, " " .. unicode.sub(UPDATE, i * (w - 2) + 1, (i + 1) * (w - 2))) end
+    clear(9, h)
+    return
+  end
+  if not D then line(4, robotPage.bad and " " .. robotPage.bad or " reading...", GRAY) clear(5, h) return end
+  local silent = computer.uptime() - (heard or 0)
+  line(4, silent > 45 and " No answer from the robot for " .. math.floor(silent) .. " s" or " Robot: " .. S.status, (silent > 45 or S.problem) and T.warn or GREEN)
+  line(5, S.problem and "  ! " .. S.problem or "", T.err)
+  line(6, (" %s %s %s"):format(cut("SIDE", 6), cut("USED AS", 22), "BLOCK"), T.headerText, T.header)
+  local y, have = 7, {}
+  for _, s in ipairs(D.sides) do
+    if s.what then have[s.what] = true end
+    line(y, (" %s %s %s"):format(cut(s.where, 6), cut(s.what and (s.extra and "second " .. s.what .. ", unused" or s.what) or s.name and "not used" or "-", 22),
+      s.name and s.name .. ", " .. math.floor(s.size) .. " slots" or "nothing with slots"), s.what and not s.extra and GREEN or s.name and T.warn or GRAY)
+    y = y + 1
+  end
+  local missing = {}
+  for _, p in ipairs(PARTS) do if not have[p] then missing[#missing + 1] = p end end
+  local function row(text, color) line(y, " " .. text, color) y = y + 1 end
+  row(missing[1] and "Not found: " .. table.concat(missing, ", ") .. "   Bee houses: " .. D.houses or "All machines found.   Bee houses: " .. D.houses,
+    (missing[1] or D.houses ~= 1) and T.warn or GREEN)
+  local b = D.bees
+  row(("Chest: %d of %d slots free. Bees: %d princess, %d drones"):format(D.free, D.size, b.princess, b.drone)
+    .. (b.hybrid > 0 and ", " .. b.hybrid .. " of them hybrids" or "") .. (b.bad > 0 and ", " .. b.bad .. " unreadable" or ""), (b.princess + b.drone == 0 or b.bad > 0) and T.warn or nil)
+  row(("Labware %d, Blaze Rods %d, Ice or Snow %d, Water %d, Sand %d"):format(D.labware, D.hot, D.cold, D.wet, D.dry), D.labware == 0 and T.warn or nil)
+  row(("Hands: %d of %d slots. Battery %d %%. Memory: %d of %d KB free. On: %d min"):format(D.hands, D.slots, S.energy, D.memory, D.total, D.up),
+    (S.energy < 20 or D.memory < 60) and T.warn or GRAY)
+  if D.error then
+    local text = "Last error " .. D.error.time .. ": " .. D.error.text:gsub("[\r\n\t]+", " ")
+    for i = 0, h > 30 and 4 or 1 do
+      local part = unicode.sub(text, i * (w - 2) + 1, (i + 1) * (w - 2))
+      if part ~= "" then row(part, T.err) end
+    end
+  end
+  line(y, " LAST STEPS", T.headerText, T.header)
+  local n = h - y
+  robotPage.back = math.max(0, math.min(robotPage.back, #D.steps - n))
+  for i = 1, n do
+    local s = D.steps[#D.steps - n + i - robotPage.back]
+    if #D.steps < n then s = D.steps[i] end
+    line(y + i, s and (" %s  %s%s"):format(s[1], s[2], s[3] > 1 and ("  (%d times)"):format(s[3]) or "") or "",
+      s and (s[2]:find("NOT") or s[2]:find("ERROR")) and T.warn or nil)
+  end
+end
+
 ---------------------------------------------------------------- main loop
 page = mainPage
 status()
@@ -371,6 +441,7 @@ while true do
     nextStatus = now + 2
     if #jobs == 0 then
       status()
+      if page == robotPage then loadDebug() end
       if page == beePage and now - (beesAt or 0) > 20 then loadBees() end
     end
   end

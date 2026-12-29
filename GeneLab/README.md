@@ -65,7 +65,7 @@ together into a crafting table. The page **Template** in the app shows which gen
   Forest, Meadows or other common princess is turned into that bee
 - Genetic Labware: one per imprinted drone, about 20 to 30 per bee
 - with an Acclimatiser: 128 Blaze Rods, 64 Ice or 256 Snowballs, 64 Water Cans, 128 Sand. Snowballs work, but five
-  times less often than Ice, and they stack only to 16. Snow blocks do not work
+  times less often than Ice, and each queen needs 100 to 400 of them. Snow blocks do not work
 
 Finished bees are put at the end of the chest, everything else at the start.
 
@@ -79,7 +79,7 @@ Robot: with an Internet Card in it, type this (the same line updates it later):
 wget -f https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/GeneLab/robot.lua /home/genelab.lua
 ```
 
-Without an Internet Card copy `robot.lua` to `/home/genelab.lua` by hand or with a floppy. Then start it.
+Without an Internet Card copy `robot.lua` to `/home/genelab.lua` by hand or with a floppy. Then start it. App and robot are updated separately: after an update of the app do the robot too.
 Add the line `/home/genelab.lua` to the end of `/home/.shrc`, then it starts by itself after a reboot.
 
 ## Use
@@ -91,10 +91,17 @@ Add the line `/home/genelab.lua` to the end of `/home/.shrc`, then it starts by 
 The robot works without the app and goes on where it was after a power cut. Yellow and red lines on the
 first page say what is missing.
 
+**Robot** shows what the robot sees on each of its six sides, what is in the chest, its last steps and the last
+error. **Look around** searches the machines again. With **Pause** and **One step** it does one thing at a time.
+
 **Setup:** number of finished drones, which princesses may be used, imprinting princesses (faster, but they can
 die; never the last one), what happens to old drones and combs.
 
-## If it says ...
+## If something is wrong
+
+Open **Robot** first. A machine that is missing in the list does not touch the robot.
+
+- **nothing to do**: it waits for you. Press **Bees** and click one, or switch **Auto** on.
 
 - **the server hides item data**: `allowItemStackNBTTags` must be `true` in `config/OpenComputers.cfg` on the
   server. It is by default in GTNH 2.9.3.

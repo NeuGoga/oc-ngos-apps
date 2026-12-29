@@ -1,15 +1,15 @@
 {
-  version = "0.9.0",
+  version = "0.9.1",
   files = {
     ["app.lua"] = {
       url = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/GeneLab/app.lua",
       path = "GeneLab/app.lua",
-      sha256 = "0920ce79eee4a35f519f9e6322a3e3e76b8ed4a80f200bf009626b18fcad0013"
+      sha256 = "d597208b7a1a1aeeb6c6815b2d4f5a6522bccb08878e93e17cde9c265cc8da18"
     },
     ["robot.lua"] = {
       url = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/GeneLab/robot.lua",
       path = "GeneLab/robot.lua",
-      sha256 = "70bb52510df60261addbfbeff1524d83bc186dc1543a93c53806766c1cd806e2"
+      sha256 = "c15f2a46a19d0a0bdae415362f99ed24c364d6aab0d83f93559231b48da6a819"
     }
   }
 }
