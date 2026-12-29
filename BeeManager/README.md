@@ -100,7 +100,7 @@ above or in front of the robot; move the charger to a free side. Then
 
 Only drones are ever thrown away. Without a trash can they collect in the chest, and once an apiary holds
 64 of them new ones leave with the combs. Filter them out there or the comb line can clog.
-If the pipe behind the apiary takes no bees, they fill its 9 output slots and it stops. The robot takes them out
+If the pipe behind the apiary takes no bees, they fill its 9 output slots and it stops. The robot turns around once and takes them out
 when it sees that (trash can or chest); the log says "bees blocked the output".
 
 Bees need no scanning, the robot goes by their name: 1 princess + at least 1 drone in the chest or ME.

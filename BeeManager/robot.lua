@@ -10,7 +10,7 @@ local computer  = require("computer")
 local event     = require("event")
 local serial    = require("serialization")
 
-local VERSION, PORT = 6, 4477
+local VERSION, PORT = 7, 4477
 local QUEEN, DRONE, OLD_QUEEN, OLD_DRONE, EXTRA, CARDS = 1, 2, 3, 4, 5, 6   -- robot slots, cards from 6 on
 
 local function part(name)
@@ -295,6 +295,31 @@ local function step(direction)
   end
   return false, why
 end
+
+-- Bees and cards can be reached on every side, output slots only in front, above and below. For those it
+-- turns once around. The quarter turns are counted on the disk: after a power loss it must not walk askew.
+local TURNS = "/etc/bees.turns"
+local function turned(n)
+  local f = io.open(TURNS, n and "w" or "r")
+  if not f then return 0 end
+  if n then f:write(tostring(n)) else n = tonumber(f:read("*a")) or 0 end
+  f:close()
+  return n
+end
+local askew = turned() % 4
+local function turn()
+  for _ = 1, 20 do
+    turned((askew + 1) % 4)                      -- before the turn: the robot rests after it, power may fail then
+    if bot.turn(true) then
+      askew = (askew + 1) % 4
+      return
+    end
+    turned(askew)
+    os.sleep(1)
+  end
+  error("cannot turn, is the battery empty?", 0)
+end
+local function straighten() while askew ~= 0 do turn() end end
 
 local function home()
   if place == nil and (findChest() or findInterface()) then place = 0 end
@@ -626,7 +651,17 @@ end
 -- Bees in the output slots: when the pipe behind the apiary takes no bees they pile up there until
 -- nothing fits any more and the apiary stops. Combs are left alone. Returns how many came out.
 local OUTPUT, OUTPUTS = 12, 9
-local function sweep(side, dronesOnly)
+local function isApiary(side)                    -- one with the Automation Upgrade in its slots 8 to 11
+  if not tostring((inv.getInventoryName(side))):lower():find("blockmachines") then return false end
+  if (tonumber((inv.getInventorySize(side))) or 0) < OUTPUT + OUTPUTS - 1 then return false end
+  for slot = 8, 11 do
+    local st = inv.getStackInSlot(side, slot)
+    if type(st) == "table" and st.damage == AUTOMATION then return true end
+  end
+  return false
+end
+local function clearOutput(side, dronesOnly)     -- 0, 1 or 3: below, above, in front
+  if not isApiary(side) then return 0 end
   local taken = 0
   for round = 1, 3 do
     local before = taken
@@ -649,6 +684,21 @@ local function sweep(side, dronesOnly)
   end
   return taken
 end
+-- side is a direction of the world and the robot does not know where it looks, so it does all around.
+-- Bees in the output of a neighbour are in the way there as well. Trouble here must not stop the job.
+local function sweep(side, dronesOnly)
+  local taken = 0
+  local function try(s)
+    local ok, n = pcall(clearOutput, s, dronesOnly)
+    if ok then taken = taken + n else print("output: " .. tostring(n)) end
+  end
+  if side < 2 then try(side) return taken end
+  repeat
+    try(3)
+    turn()
+  until askew == 0
+  return taken
+end
 
 function commands.pull(a)
   if describe(OLD_QUEEN) or describe(OLD_DRONE) then return { bad = "robot hands are full" } end
@@ -656,7 +706,8 @@ function commands.pull(a)
   swap("swapQueen", a.side, OLD_QUEEN)
   swap("swapDrone", a.side, OLD_DRONE)
   local q = describe(OLD_QUEEN)
-  if not (q and q.kind == "queen") and sweep(a.side) > 0 and not q then
+  -- a.output: bees have been lying in the output of this apiary before
+  if not (q and q.kind == "queen") and (a.output or not q) and sweep(a.side) > 0 and not q then
     for i = CARDS, bot.inventorySize() do        -- the princess was among them
       local b = describe(i)
       if b and b.kind ~= "drone" and bot.count(OLD_QUEEN) == 0 then bot.select(i) bot.transferTo(OLD_QUEEN) end
@@ -718,7 +769,8 @@ function commands.trim(a)
   if describe(OLD_DRONE) or describe(EXTRA) then return { bad = "robot hands are full" } end
   go(a.pos)
   swap("swapDrone", a.side, OLD_DRONE)
-  local count, swept = bot.count(OLD_DRONE), sweep(a.side, true)
+  local count = bot.count(OLD_DRONE)
+  local swept = count <= 1 and sweep(a.side, true) or 0    -- none collected: do they lie in the output?
   if count == 0 and swept == 0 then return { ok = true, count = 0 } end
   if count > 1 then
     bot.select(OLD_DRONE)
@@ -833,6 +885,7 @@ while true do
   if ev == "modem_message" and port == PORT and tag == "bees?" and commands[cmd] then
     meet(from)
     if not last[from] or last[from].id ~= id then
+      pcall(straighten)
       local ok, reply = pcall(commands[cmd], serial.unserialize(args or "{}") or {}, from)
       if not ok then reply = { bad = tostring(reply) } end
       reply.energy = math.floor(computer.energy() / computer.maxEnergy() * 100)

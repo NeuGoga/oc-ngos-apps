@@ -23,7 +23,7 @@ local DEFAULTS = { resume = 90, rotate_minutes = 0, warn_minutes = 30, use_queen
 local E = { apiaries = {}, items = {}, log = {}, errors = {}, robots = {}, bees = {}, targets = {},
             cfg = {}, blocked = {}, trusted = {}, fits = {}, sleeping = {}, unfit = {}, clock = 0, paused = false, status = "Starting" }
 E.DEFAULTS = DEFAULTS
-E.VERSION = 14                                     -- change it here and in app.lua together
+E.VERSION = 15                                     -- change it here and in app.lua together
 
 ---------------------------------------------------------------- helpers
 local function say(text)
@@ -483,7 +483,7 @@ local function unload(a)
     if not ok then return false, err end
     local again = false
     ok, err = withRobot(a, function()
-      local r = ask(a.robot, "pull", { side = a.side, pos = a.pos })
+      local r = ask(a.robot, "pull", { side = a.side, pos = a.pos, output = a.blocks })
       if not r.ok then return false, r.bad end
       if r.queen and r.queen.kind == "queen" and not acceptQueen then
         -- Stopped right after mating. One more cycle turns her into princess and drones.
@@ -1307,6 +1307,7 @@ local function trim(a, seconds)
   end)
   if not (r and r.ok) then return 120 end
   if (r.swept or 0) > 0 then
+    a.blocks = true
     a.trashed = (a.trashed or 0) + r.swept
     say(("%s: %d drones lay in the output, the pipe does not take bees"):format(a.name, r.swept))
   end
@@ -1316,7 +1317,7 @@ end
 
 -- An apiary with a full output starts nothing. Bees in it are taken out, once per standstill.
 local function sweep(a)
-  if a.swept or (tonumber(a.robot.version) or 0) < 6 then return false end
+  if a.swept or (tonumber(a.robot.version) or 0) < 7 then return false end
   a.swept = true
   local r
   withRobot(a, function()
@@ -1324,6 +1325,7 @@ local function sweep(a)
     return r.ok, r.bad
   end)
   if not r or (r.count or 0) == 0 then return false end
+  a.blocks = true
   say(("%s: %d bees blocked the output, taken out. The pipe behind it does not take bees"):format(a.name, r.count))
   return true
 end
