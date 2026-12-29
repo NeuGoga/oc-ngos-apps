@@ -20,6 +20,169 @@ end
 local bot, keeper, inv, modem =
   part("robot"), part("beekeeper"), part("inventory_controller"), part("modem")
 
+---------------------------------------------------------------- item data
+-- OpenComputers hands over the whole data of an item, gzipped. The mate of a queen is only there.
+local byte, char, floor = string.byte, string.char, math.floor
+local LBASE = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258 }
+local LEXT  = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0 }
+local DBASE = { 1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577 }
+local DEXT  = { 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13 }
+local ORDER = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 }
+
+local function gunzip(s)
+  if byte(s, 1) ~= 31 or byte(s, 2) ~= 139 then error("item data is not gzip", 0) end
+  local flags, pos = byte(s, 4), 11
+  if floor(flags / 4) % 2 == 1 then pos = pos + 2 + byte(s, pos) + 256 * byte(s, pos + 1) end
+  if floor(flags / 8) % 2 == 1 then pos = s:find("\0", pos, true) + 1 end
+  if floor(flags / 16) % 2 == 1 then pos = s:find("\0", pos, true) + 1 end
+  if floor(flags / 2) % 2 == 1 then pos = pos + 2 end
+
+  local hold, have, out, n = 0, 0, {}, 0
+  local function bits(count)
+    while have < count do
+      hold = hold + (byte(s, pos) or error("item data is cut off", 0)) * 2 ^ have
+      pos, have = pos + 1, have + 8
+    end
+    local p = 2 ^ count
+    local v = hold % p
+    hold, have = floor(hold / p), have - count
+    return floor(v)
+  end
+  local function tree(lens, first, last)
+    local count, offs, syms = {}, { [1] = 0 }, {}
+    for i = 0, 15 do count[i] = 0 end
+    for i = first, last do count[lens[i]] = count[lens[i]] + 1 end
+    count[0] = 0
+    for i = 1, 14 do offs[i + 1] = offs[i] + count[i] end
+    for i = first, last do
+      local l = lens[i]
+      if l > 0 then syms[offs[l]] = i - first offs[l] = offs[l] + 1 end
+    end
+    return function()
+      local code, start, index = 0, 0, 0
+      for l = 1, 15 do
+        code = code + bits(1)
+        if code - count[l] < start then return syms[index + code - start] end
+        index, start = index + count[l], (start + count[l]) * 2
+        code = code * 2
+      end
+      error("item data is broken", 0)
+    end
+  end
+  local function blocks(lit, dist)
+    while true do
+      local sym = lit()
+      if sym < 256 then n = n + 1 out[n] = char(sym)
+      elseif sym == 256 then return
+      else
+        local len = LBASE[sym - 256] + bits(LEXT[sym - 256])
+        local d = dist() + 1
+        local back = DBASE[d] + bits(DEXT[d])
+        for _ = 1, len do n = n + 1 out[n] = out[n - back] end
+      end
+    end
+  end
+  repeat
+    local last, kind = bits(1), bits(2)
+    if kind == 0 then
+      hold, have = 0, 0
+      local len = byte(s, pos) + 256 * byte(s, pos + 1)
+      for i = pos + 4, pos + 3 + len do n = n + 1 out[n] = s:sub(i, i) end
+      pos = pos + 4 + len
+    elseif kind == 1 then
+      local l, d = {}, {}
+      for i = 0, 287 do l[i] = i < 144 and 8 or i < 256 and 9 or i < 280 and 7 or 8 end
+      for i = 0, 29 do d[i] = 5 end
+      blocks(tree(l, 0, 287), tree(d, 0, 29))
+    elseif kind == 2 then
+      local nl, nd, nc = bits(5) + 257, bits(5) + 1, bits(4) + 4
+      local c = {}
+      for i = 0, 18 do c[i] = 0 end
+      for i = 1, nc do c[ORDER[i]] = bits(3) end
+      local code, l, i = tree(c, 0, 18), {}, 0
+      while i < nl + nd do
+        local sym = code()
+        local value, times = sym, 1
+        if sym == 16 then value, times = l[i - 1], 3 + bits(2)
+        elseif sym == 17 then value, times = 0, 3 + bits(3)
+        elseif sym == 18 then value, times = 0, 11 + bits(7) end
+        for _ = 1, times do l[i] = value i = i + 1 end
+      end
+      blocks(tree(l, 0, nl - 1), tree(l, nl, nl + nd - 1))
+    else error("item data is broken", 0) end
+  until last == 1
+  return table.concat(out)
+end
+
+local function nbt(s)
+  local pos = 1
+  local function int(size)
+    local v = 0
+    for i = pos, pos + size - 1 do v = v * 256 + byte(s, i) end
+    pos = pos + size
+    return v >= 256 ^ size / 2 and size < 8 and v - 256 ^ size or v
+  end
+  local function str()
+    local len = byte(s, pos) * 256 + byte(s, pos + 1)
+    pos = pos + 2 + len
+    return s:sub(pos - len, pos - 1)
+  end
+  local value
+  local function compound()
+    local t = {}
+    while true do
+      local kind = byte(s, pos) or error("item data is cut off", 0)
+      pos = pos + 1
+      if kind == 0 then return t end
+      local key = str()
+      t[key] = value(kind)
+    end
+  end
+  function value(kind)
+    if kind == 1 then return int(1) elseif kind == 2 then return int(2) elseif kind == 3 then return int(4)
+    elseif kind == 4 then return int(8)
+    elseif kind == 5 then pos = pos + 4 return 0 elseif kind == 6 then pos = pos + 8 return 0
+    elseif kind == 7 then local n = int(4) pos = pos + n return {}
+    elseif kind == 8 then return str()
+    elseif kind == 9 then
+      local of, t = byte(s, pos), {}
+      pos = pos + 1
+      for i = 1, int(4) do t[i] = value(of) end
+      return t
+    elseif kind == 10 then return compound()
+    elseif kind == 11 then local n = int(4) pos = pos + 4 * n return {} end
+    error("item data has an unknown part", 0)
+  end
+  pos = 2
+  str()
+  return compound()
+end
+
+-- uid = species, only when both halves of the bee agree; mate = the same for the mate of a queen.
+-- nil when the server hides item data (allowItemStackNBTTags in OpenComputers.cfg).
+local function genes(st)
+  if type(st) ~= "table" or type(st.tag) ~= "string" then return nil end
+  local ok, data = pcall(function() return nbt(gunzip(st.tag)) end)
+  if not ok or type(data) ~= "table" then return nil end
+  local function species(genome)
+    for _, c in ipairs(type(genome) == "table" and genome.Chromosomes or {}) do
+      if (c.Slot or 0) == 0 then return c.UID0 == c.UID1 and c.UID0 or "hybrid", c.UID0 end
+    end
+  end
+  local uid, first = species(data.Genome)
+  return uid and { uid = uid, first = first, mate = species(data.Mate) }
+end
+
+-- What is wrong with a mated queen, nil = she and her mate are of one species. "unknown" = cannot tell.
+local function badQueen(st)
+  local g = genes(st)
+  if not g then return "unknown" end
+  if g.uid == "hybrid" then return "is a hybrid" end
+  if not g.mate then return "unknown" end
+  if g.mate == "hybrid" then return "has a hybrid mate" end
+  if g.mate ~= g.uid then return "has a mate of another species (" .. g.mate .. ")" end
+end
+
 ---------------------------------------------------------------- looking
 local function read(st)
   if type(st) ~= "table" then return nil end
@@ -159,7 +322,7 @@ end
 
 local commands = {}
 
-function commands.info() return { version = 3 } end
+function commands.info() return { version = 4 } end
 
 -- Walks ahead as long as every step touches an apiary and lists them all.
 local AUTOMATION = 32215                         -- damage value of the Automation Upgrade
@@ -323,9 +486,11 @@ function commands.cards(a)
     reply.queen = q and q.kind
     swap("swapQueen", a.side, OLD_QUEEN)
   end
-  reply.placed, reply.free = placed, 0
+  reply.placed, reply.free, reply.installed = placed, 0, {}
   for i = 1, 4 do
-    if type(keeper.getIndustrialUpgrade(a.side, i)) ~= "table" then reply.free = reply.free + 1 end
+    local st = keeper.getIndustrialUpgrade(a.side, i)
+    if type(st) ~= "table" then reply.free = reply.free + 1
+    else reply.installed[#reply.installed + 1] = { st.damage, st.size or 1 } end
   end
   if not a.hold then pcall(tidy) end
   return reply
@@ -341,15 +506,39 @@ function commands.more(a)
   return { ok = false }
 end
 
+-- Which mod the bees with this name in the chest are from: "gregtech.bee.speciesNickel"
+function commands.who(a)
+  home()
+  local side, size = findChest()
+  for slot = 1, side and size or 0 do
+    local st = inv.getStackInSlot(side, slot)
+    local b = read(st)
+    if b and b.kind ~= "other" and isNamed(b, a.bee) then
+      local g = genes(st)
+      if g or b.species then return { ok = true, uid = g and g.first or b.species } end
+    end
+  end
+  return { ok = true }
+end
+
 -- Take the best pure pair out of the chest: princess to slot 1, drone to slot 2.
 local function take(a, side, size)
   local best, queen, drones, why = nil, nil, {}, {}
   for slot = 1, size do
-    local b = read(inv.getStackInSlot(side, slot))
+    local st = inv.getStackInSlot(side, slot)
+    local b = read(st)
     if b and b.kind ~= "other" and isNamed(b, a.bee) then
       if b.species ~= b.hidden then why[b.kind] = b.label .. ": hybrid"
       elseif b.kind == "drone" then drones[#drones + 1] = slot
-      elseif b.kind == "queen" then queen = queen or { slot = slot }
+      elseif b.kind == "queen" then
+        if not (queen and queen.sure) then       -- one whose mate is known to be right comes first
+          local bad = badQueen(st)
+          if not bad then queen = { slot = slot, sure = true }
+          else
+            why.queen = why.queen or bad
+            if a.queenOk and not queen then queen = { slot = slot } end
+          end
+        end
       elseif not best or b.natural and not best.natural then
         best = { slot = slot, species = b.species, natural = b.natural, bee = b.bee }
       end
@@ -372,18 +561,19 @@ local function take(a, side, size)
     inv.suckFromSlot(side, best.slot, 1)
     bot.select(DRONE)
     inv.suckFromSlot(side, drone, 1)
-  elseif queen and a.queenOk then
+  elseif queen then
     bot.select(QUEEN)
     inv.suckFromSlot(side, queen.slot, 1)
-  elseif queen and not best then
-    return { bad = "only a mated queen in the chest, her mate is unknown (Setup: use queens)" }
+  elseif why.queen and not best then
+    return { bad = why.queen == "unknown" and "only a mated queen in the chest, her mate is unknown (Setup: use queens)"
+      or "only a mated queen in the chest, but she " .. why.queen }
   else
     local kind = best and "drone" or "princess"
     return { bad = why[kind] or ("no %s %s in the chest"):format(a.bee, kind) }
   end
   local mated = not (best and drone)
   local problem = whyNot(a.bee, mated)
-  return { ok = not problem, bad = problem, queen = mated, ignoble = best and best.natural == false }
+  return { ok = not problem, bad = problem, queen = mated, sure = mated and queen.sure, ignoble = best and best.natural == false }
 end
 
 function commands.take(a)
@@ -405,8 +595,13 @@ function commands.fetch(a)
     end
   end
   if not describe(QUEEN) or not (a.queenOk or describe(DRONE)) then return { waiting = true } end
-  local why = whyNot(a.bee, a.queenOk)
-  return { ok = not why, bad = why }
+  local why, sure = whyNot(a.bee, a.queenOk), nil
+  if not why and a.queenOk == "check" then
+    local bad = badQueen(inv.getStackInInternalSlot(QUEEN))
+    sure = not bad
+    if bad then why = "only a mated queen in ME, " .. (bad == "unknown" and "her mate is unknown (Setup: use queens)" or "but she " .. bad) end
+  end
+  return { ok = not why, bad = why, sure = sure }
 end
 
 function commands.load(a)

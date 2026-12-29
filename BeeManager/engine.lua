@@ -17,11 +17,11 @@ local DIR, PORT = "/etc/bees/", 4477
 local SIDE_NAMES = { [0] = "down", "up", "north", "south", "west", "east" }
 local OFFSET = { [0] = { 0, -1, 0 }, { 0, 1, 0 }, { 0, 0, -1 }, { 0, 0, 1 }, { -1, 0, 0 }, { 1, 0, 0 } }
 local BEE_ITEMS = { "Forestry:beePrincessGE", "Forestry:beeQueenGE", "Forestry:beeDroneGE" }
-local DEFAULTS = { resume = 90, rotate_minutes = 0, warn_minutes = 30, use_queens = false, use_cards = true, keep_drones = 64, facing = "",
+local DEFAULTS = { resume = 90, rotate_minutes = 0, warn_minutes = 30, use_queens = false, use_cards = true, special_combs = true, keep_drones = 64, facing = "",
                    me = "", database = "", robots = {} }
 
 local E = { apiaries = {}, items = {}, log = {}, errors = {}, robots = {}, bees = {}, targets = {},
-            cfg = {}, blocked = {}, trusted = {}, fits = {}, sleeping = {}, clock = 0, paused = false, status = "Starting" }
+            cfg = {}, blocked = {}, trusted = {}, fits = {}, sleeping = {}, unfit = {}, clock = 0, paused = false, status = "Starting" }
 E.DEFAULTS = DEFAULTS
 
 ---------------------------------------------------------------- helpers
@@ -90,7 +90,7 @@ local function saveState()
   local t = { trusted = E.trusted, inside = {}, fits = E.fits, cards = {} }
   for _, a in ipairs(E.apiaries) do
     t.cards[a.machine] = a.cards
-    t.inside[a.machine] = a.loaded and { bee = a.bee, item = a.item, paired = a.paired, pos = a.pos, side = a.side } or a.before
+    t.inside[a.machine] = a.loaded and { bee = a.bee, item = a.item, paired = a.paired, pos = a.pos, side = a.side, plan = a.plan } or a.before
   end
   local h = io.open(DIR .. "state", "w")
   if h then h:write(serial.serialize(t)); h:close() end
@@ -399,7 +399,7 @@ local function unload(a)
     if not ok then return false, err end
     if not again then
       if a.found ~= "" then say(("%s: back to %s: %s"):format(a.name, a.robot.chest and "the chest" or "ME", a.found)) end
-      a.bee, a.item, a.loaded, a.empty, a.note = nil, nil, false, true, nil
+      a.bee, a.item, a.loaded, a.empty, a.note, a.plan = nil, nil, false, true, nil, nil
       saveState()
       return true
     end
@@ -460,11 +460,12 @@ local function order(a, slot, stack, bee, mate)
   return best
 end
 
-local function putIn(a, queenOk)
+-- sure: the robot has seen her mate, he is of the same species
+local function putIn(a, queenOk, sure)
   a.empty = false
   local r = ask(a.robot, "load", { side = a.side, pos = a.pos, bee = a.bee, queenOk = queenOk })
   if r.ok then
-    a.loaded, a.paired = true, not queenOk or E.trusted[a.bee]
+    a.loaded, a.paired = true, not queenOk or sure or E.trusted[a.bee]
     E.trusted[a.bee] = nil
     saveState()
   end
@@ -496,6 +497,26 @@ end
 -- { t = {lowest, highest}, h = {lowest, highest}, time = "D"/"N"/"B", rain, cave, flower }
 local TEMPERATURE = { "icy", "cold", "normal", "warm", "hot", "hellish" }
 local HUMIDITY = { [0] = "arid", "normal", "damp" }
+local function parse(l)                          -- one line of beedb.txt
+  local name, text, products = l:match("^(.-)|.-|.-|([^|]*)|?(.*)$")
+  if not name then return end
+  local list, i = {}, 0
+  for t1, t2, h1, h2, time, rest, flower in text:gmatch("t(%d)(%d) h(%d)(%d) ([DNB])(%a*) f:([^;]+)") do
+    list[#list + 1] = { t = { tonumber(t1), tonumber(t2) }, h = { tonumber(h1), tonumber(h2) }, time = time,
+      rain = rest:find("r") ~= nil, cave = rest:find("c") ~= nil, flower = flower }
+  end
+  for part in products:gmatch("[^;]+") do        -- in the same order: mod, exact climate, special products
+    i = i + 1
+    local mod, t, h, more = part:match("(%w+):(%d)(%d)(.*)")
+    if list[i] and mod then
+      list[i].mod, list[i].exact = mod, { tonumber(t), tonumber(h) }
+      list[i].only = more:match("^:(%a+)")       -- mega, hermit
+      list[i].special = more:match("^%S* (.+)$")
+    end
+  end
+  return name, list
+end
+
 local wants = {}
 function E.wants(bee)
   local key = bee:lower()
@@ -504,12 +525,8 @@ function E.wants(bee)
   local file = io.open("/apps/BeeManager/beedb.txt", "r")
   if file then
     for l in file:lines() do
-      local name, text = l:match("^(.-)|.-|.-|(.*)$")
-      if name and name:lower() == key then
-        for t1, t2, h1, h2, time, rest, flower in text:gmatch("t(%d)(%d) h(%d)(%d) ([DNB])(%a*) f:([^;]+)") do
-          list[#list + 1] = { t = { tonumber(t1), tonumber(t2) }, h = { tonumber(h1), tonumber(h2) }, time = time,
-            rain = rest:find("r") ~= nil, cave = rest:find("c") ~= nil, flower = flower }
-        end
+      if l:sub(1, #key + 1):lower() == key .. "|" then
+        list = select(2, parse(l))
         break
       end
     end
@@ -559,6 +576,123 @@ end
 
 local function useCards(a) return a.robot.chest and E.cfg.use_cards and (a.cards or next(a.robot.cards or {})) end
 
+---------------------------------------------------------------- special combs
+-- A bee makes its special products only while it is jubilant: the apiary has EXACTLY the climate
+-- of its species, whatever its tolerance. A biome card sets a climate wherever the apiary stands,
+-- heaters and the like move it by 0.125 each. All numbers are from MTEIndustrialApiary and vanilla.
+local CLIMATE = { [CARD.plains] = { 0.8, 0.4 }, [CARD.ocean] = { 0.5, 0.5 }, [CARD.winter] = { 0.25, 0.8 }, [CARD.jungle] = { 0.95, 0.9 },
+  [CARD.desert] = { 2, 0 }, [CARD.hell] = { 2, 0 } }
+local BIOMES = { CARD.plains, CARD.ocean, CARD.winter, CARD.jungle, CARD.desert, CARD.hell }
+local LADDER = { [CARD.heater] = true, [CARD.cooler] = true, [CARD.humidifier] = true, [CARD.dryer] = true }
+local function warmth(x) return x <= 0 and 1 or x <= 0.35 and 2 or x <= 0.85 and 3 or x <= 1 and 4 or 5 end
+local function wetness(x) return x < 0.3 and 0 or x <= 0.85 and 1 or 2 end
+
+-- The cheapest cards that make climate { t, h }: few slots first, then few cards. nil = impossible.
+-- have: card -> count, nil = any. fixed: cards that stay in the apiary anyway, card -> count.
+local function climateCards(exact, y, free, have, fixed)
+  local biomes, best, cost = BIOMES, nil, nil
+  for _, id in ipairs(BIOMES) do if fixed[id] then biomes = { id } end end
+  local function step(from, up, down, fits)      -- how many cards of which kind, nil = impossible
+    from = from + ((fixed[up] or 0) - (fixed[down] or 0)) / 8
+    for n = 0, 16 do
+      for _, id in ipairs({ up, down }) do
+        if (n == 0 or not have or (have[id] or 0) >= n) and n + (fixed[id] or 0) <= 16 and fits(from + (id == up and n or -n) / 8) then return n, id end
+      end
+    end
+  end
+  -- it gets colder above height 64, a little different at every place
+  local high = math.max(0, (y or 64) - 60) / 600
+  local low = math.max(0, (y or 64) - 68) / 600
+  for _, id in ipairs(biomes) do
+    local b = CLIMATE[id]
+    if (fixed[id] or not have or (have[id] or 0) > 0) and (id == CARD.hell) == (exact[1] == 6) then
+      local n, warm = 0, nil
+      if id ~= CARD.hell then
+        n, warm = step(b[1], CARD.heater, CARD.cooler, function(x)
+          return warmth(x - high - 0.002) == exact[1] and warmth(x - low + 0.002) == exact[1]
+        end)
+      end
+      local m, wet = step(b[2], CARD.humidifier, CARD.dryer, function(x) return wetness(x) == exact[2] end)
+      if n and m then
+        local list = {}
+        if not fixed[id] then list[1] = { id, 1 } end
+        if n > 0 then list[#list + 1] = { warm, n } end
+        if m > 0 then list[#list + 1] = { wet, m } end
+        local slots = 0                          -- more of a card that is there already needs no slot
+        for _, c in ipairs(list) do if not fixed[c[1]] then slots = slots + 1 end end
+        local price = slots * 100 + n + m
+        if slots <= free and (not best or price < cost) then best, cost = list, price end
+      end
+    end
+  end
+  return best, best and cost // 100
+end
+
+-- What a bee needs for its special products: the entry of E.wants, nil when it has none.
+-- Two mods can use one name; then the robot looks which one is in its chest.
+E.mods = {}
+function E.special(bee, robot)
+  local list = E.wants(bee)
+  local w = list[1]
+  if #list > 1 then
+    local mod = E.mods[bee]
+    if robot and not mod then
+      mod = (ask(robot, "who", { bee = bee }).uid or ""):match("^(%w+)")
+      E.mods[bee] = mod
+    end
+    for _, x in ipairs(list) do if x.mod == mod then w = x end end
+  end
+  if w and w.special and w.exact then return w end
+end
+
+local CLIMATE_T, CLIMATE_H = { "Icy", "Cold", "Normal", "Warm", "Hot", "Hellish" }, { [0] = "Arid", "Normal", "Damp" }
+function E.specialText(w)                        -- climate, cards
+  if w.only == "mega" then return "Mega Apiary", "no card helps" end
+  if w.only == "hermit" then return "no creature", "nobody near" end
+  return CLIMATE_T[w.exact[1]] .. ", " .. CLIMATE_H[w.exact[2]], E.cardText(climateCards(w.exact, 64, 4, nil, {}))
+end
+
+-- Every special product for the list in the app: { bee, w }, ...
+function E.specials()
+  local all, file = {}, io.open("/apps/BeeManager/beedb.txt", "r")
+  if not file then return all end
+  for l in file:lines() do
+    local name, list = parse(l)
+    for _, w in ipairs(list or {}) do if w.special then all[#all + 1] = { name, w } end end
+  end
+  file:close()
+  return all
+end
+
+-- Cards for the special products of a.bee. slots = { free = n, fixed = {} } as the robot saw them.
+-- Returns a plan: { cards = list } or { why = text }, or nil when there is nothing to plan.
+local function planFor(a, needed)
+  local w = a.robot.chest and E.cfg.special_combs and E.cfg.use_cards and E.special(a.bee)
+  if not w then return nil end
+  if w.only == "mega" then return { why = "only the Mega Apiary makes " .. w.special, never = true } end
+  if w.only == "hermit" then return { cards = {} } end
+  if (E.unfit[a.bee] or 0) > E.clock then return { why = "she needs another card as well, no slot is left" } end
+  local free = a.slots.free - (needed or 0)
+  local list = climateCards(w.exact, a.y, free, a.robot.cards or {}, a.slots.fixed)
+  if list then return { cards = list } end
+  local ideal, slots = climateCards(w.exact, a.y, 4, nil, a.slots.fixed)
+  if not ideal then return { why = "the cards you left in this apiary make another climate" } end
+  if slots > free then
+    return { why = ("needs %s: %d free slots, there %s %d"):format(E.cardText(ideal), slots, free == 1 and "is" or "are", math.max(0, free)) }
+  end
+  return { why = "needs " .. E.cardText(ideal) .. ", not in the chest" }
+end
+
+-- What worked is remembered apart for a bee with a planned climate and without.
+local function fitKey(a) return a.plan and a.plan.cards and a.bee .. "|special" or a.bee end
+local function otherNeeds(a)                     -- cards against anything but the climate
+  local list = {}
+  for _, c in ipairs((E.fits[a.bee .. "|special"] or E.fits[a.bee] or {}).needs or {}) do
+    if not CLIMATE[c[1]] and not LADDER[c[1]] then list[#list + 1] = c end
+  end
+  return list
+end
+
 -- Changes the cards of an apiary from a.cards to `list`. True when all of them went in.
 local function setCards(a, list, hold)
   local old = a.cards or {}
@@ -578,29 +712,79 @@ local function setCards(a, list, hold)
   return all, r
 end
 
--- Before the bees go in: what the bee cannot live without, then night and rain if slots are left.
+-- Before the bees go in: the climate for special products, what the bee cannot live without, then
+-- night and rain if slots are left.
 local function prepareCards(a)
-  if not useCards(a) then return end
-  local known, have, list = E.fits[a.bee] or {}, a.robot.cards, {}
-  for _, c in ipairs(known.needs or {}) do list[#list + 1] = c end
-  if #list == 0 and not have[CARD.light] and not have[CARD.unlight] and not have[CARD.seal] then return end
+  a.plan, a.retry = nil, E.clock + 120
+  local special = a.robot.chest and E.cfg.special_combs and E.cfg.use_cards and E.special(a.bee, a.robot)
+  if special then readChest(a.robot) end         -- the cards of the last bee may just have come back
+  if not useCards(a) then
+    if special and special.only == "hermit" then a.plan = { cards = {} }
+    elseif special then
+      a.plan = { why = special.only and "only the Mega Apiary makes " .. special.special or "needs " .. select(2, E.specialText(special)) .. ", not in the chest", never = special.only and true }
+      a.slots, a.retry = nil, nil
+      say(("%s: %s: no special comb: %s"):format(a.name, a.bee, a.plan.why))
+    end
+    return
+  end
   local r = ask(a.robot, "cards", { side = a.side, pos = a.pos })
   if not r.ok then return end
-  local time = known.time or (mayHelp(a.bee, CARD.light) and CARD.light or CARD.unlight)
-  for _, id in ipairs({ time, CARD.seal }) do
-    if #list < r.free and (id == known.time or mayHelp(a.bee, id)) and (have[id] or 0) > 0 then list[#list + 1] = { id, 1 } end
+  local fixed, mine = {}, {}
+  for _, c in ipairs(a.cards or {}) do mine[c[1]] = c[2] end
+  a.slots = { free = r.free, fixed = fixed }
+  for _, c in ipairs(r.installed or {}) do
+    local left = c[2] - (mine[c[1]] or 0)
+    if left > 0 then fixed[c[1]] = left else a.slots.free = a.slots.free + 1 end
   end
-  if #list == 0 then return end
-  local ok, reply = setCards(a, list)
-  if a.cards then say(("%s: cards in: %s"):format(a.name, E.cardText(a.cards))) end
-  if not ok and known.needs and #known.needs > 0 then
-    say(("%s: %s needs %s: %s"):format(a.name, a.bee, E.cardText(known.needs), reply.bad or "not enough cards or no free slot"))
+
+  local function fill(plan)
+    a.plan = plan
+    if plan then plan.slots = a.slots end        -- kept in the state file
+    local list, planned = {}, 0
+    if plan and plan.cards then
+      for _, c in ipairs(plan.cards) do list[#list + 1] = c end
+      planned = #list
+      for _, c in ipairs(otherNeeds(a)) do list[#list + 1] = c end
+    else
+      for _, c in ipairs((E.fits[a.bee] or {}).needs or {}) do list[#list + 1] = c end
+    end
+    local known, have = E.fits[fitKey(a)] or {}, a.robot.cards
+    local asked = #list
+    local free = a.slots.free
+    for _, c in ipairs(list) do if fixed[c[1]] then free = free + 1 end end
+    local time = known.time or (mayHelp(a.bee, CARD.light) and CARD.light or CARD.unlight)
+    for _, id in ipairs({ time, CARD.seal }) do
+      if #list < free and not fixed[id] and (id == known.time or mayHelp(a.bee, id)) and (have[id] or 0) > 0 then list[#list + 1] = { id, 1 } end
+    end
+    if #list == 0 and not a.cards then return true end
+    local _, reply = setCards(a, list)
+    if a.cards then say(("%s: cards in: %s"):format(a.name, E.cardText(a.cards))) end
+    local placed = {}
+    for _, c in ipairs(a.cards or {}) do placed[c[1]] = c[2] end
+    for i = 1, asked do
+      local c = list[i]
+      if placed[c[1]] ~= c[2] then
+        if i <= planned then return false end
+        say(("%s: %s needs %s: %s"):format(a.name, a.bee, E.cardText(list), reply.bad or "not enough cards or no free slot"))
+        break
+      end
+    end
+    return true
   end
+
+  local needs = 0
+  for _, c in ipairs(otherNeeds(a)) do if not fixed[c[1]] then needs = needs + 1 end end
+  local plan = planFor(a, needs)
+  if not fill(plan) then                         -- a wrong climate is worse than none
+    a.retry = E.clock + 1800
+    fill({ why = "a card did not go in" })
+  end
+  if a.plan and a.plan.why then say(("%s: %s: no special comb: %s"):format(a.name, a.bee, a.plan.why)) end
 end
 
 -- A mated queen does not start. Returns "works", "wait" (known bee, only night or rain) or "stopped".
 local function fit(a)
-  local known, result = E.fits[a.bee], "stopped"
+  local known, result = E.fits[fitKey(a)], "stopped"
   a.state, a.note = "LOADING", "queen does not start, trying upgrade cards"
   withRobot(a, function()
     call(a.machine, "setWorkAllowed", false)
@@ -610,9 +794,25 @@ local function fit(a)
       a.waited, result = true, "wait"
       return true
     end
-    E.fits[a.bee] = nil
-    _, r = setCards(a, {})
+    E.fits[fitKey(a)] = nil
+    -- the planned climate is her own: it stays, only the rest is searched
+    local base = a.plan and a.plan.cards or {}
+    _, r = setCards(a, base)
     readChest(a.robot)
+    if #base > 0 and (r.free or 0) == 0 then
+      -- no slot to try anything else. Mostly it is night or rain: wait once, then give up the special comb
+      if not a.waited then
+        a.waited, result = true, "wait"
+        ask(a.robot, "stash")
+        return true
+      end
+      say(("%s: %s does not start in her own climate, trying other cards"):format(a.name, a.bee))
+      E.unfit[a.bee] = E.clock + 3600            -- the special comb is tried again after an hour
+      base, a.plan = {}, planFor(a)
+      a.plan.slots, a.plan.never = a.slots, true
+      _, r = setCards(a, base)
+      readChest(a.robot)
+    end
     local free = r.free or 0
     local have, tried = a.robot.cards or {}, 0
     if free == 0 then say(a.name .. ": no free slot for an upgrade card") return true end
@@ -627,6 +827,7 @@ local function fit(a)
     -- list: cards that stay the same. ladder: a card of which one more is added until it works.
     local function try(list, ladder)
       local put = {}
+      for _, c in ipairs(base) do put[#put + 1] = c end
       for _, id in ipairs(list) do put[#put + 1] = { id, 1 } end
       if ladder then put[#put + 1] = { ladder, 1 } end
       local most = ladder and math.min(16, have[ladder]) or 1
@@ -654,6 +855,13 @@ local function fit(a)
     end
     local function search()
       local single = owned(isNight() and { "light", "pollen", "sky", "seal", "unlight" } or { "unlight", "pollen", "sky", "seal", "light" })
+      if a.plan and a.plan.cards then             -- her climate is right already
+        for _, id in ipairs(single) do if try({ id }) then return true end end
+        for i, id in ipairs(single) do
+          for j = i + 1, free > 1 and #single or 0 do if try({ id, single[j] }) then return true end end
+        end
+        return false
+      end
       local biomes, ladders = owned({ "plains", "jungle", "desert", "ocean", "winter", "hell" }), owned({ "heater", "cooler", "humidifier", "dryer" })
       local function climate(with)
         for _, id in ipairs(biomes) do if try({ id, with }) then return true end end
@@ -691,9 +899,9 @@ local function fit(a)
       local needs, time = {}, nil
       for _, c in ipairs(a.cards or {}) do
         if c[1] == CARD.light or c[1] == CARD.unlight then time = c[1]
-        elseif c[1] ~= CARD.seal then needs[#needs + 1] = { c[1], c[2] } end
+        elseif c[1] ~= CARD.seal and not (a.plan and a.plan.cards and (CLIMATE[c[1]] or LADDER[c[1]])) then needs[#needs + 1] = { c[1], c[2] } end
       end
-      E.fits[a.bee] = { needs = needs, time = time }
+      E.fits[fitKey(a)] = { needs = needs, time = time }
       say(("%s: %s works with: %s"):format(a.name, a.bee, a.cards and E.cardText(a.cards) or "no card"))
       result = "works"
     else
@@ -721,7 +929,8 @@ local function loadBee(a)
       local r = ask(a.robot, "take", { bee = a.bee, queenOk = E.cfg.use_queens or E.trusted[a.bee] or false })
       if r.ok then
         if r.ignoble then say(a.bee .. ": ignoble princess, she can die out") end
-        r = putIn(a, r.queen)
+        if r.queen then say(("%s: a mated %s queen from the chest%s"):format(a.name, a.bee, r.sure and ", her mate is of the same species" or "")) end
+        r = putIn(a, r.queen, r.sure)
         if r.ok then return true end
       end
       ask(a.robot, "stash")
@@ -739,11 +948,9 @@ local function loadBee(a)
         if first.bee.isNatural == false then say(a.bee .. ": ignoble princess, she can die out") end
         first, err = order(a, 2, have.drone, a.bee, first)
       end
-    elseif have.queen and (E.cfg.use_queens or E.trusted[a.bee]) then
-      queenOk = true
+    elseif have.queen then                       -- "check": the robot reads her mate from the item
+      queenOk = E.cfg.use_queens or E.trusted[a.bee] or "check"
       first, err = order(a, 1, have.queen, a.bee)
-    elseif have.queen then
-      err = "only a mated queen in ME, her mate is unknown (Setup: use queens)"
     else
       err = "no " .. a.bee .. (have.princess and " drone" or " princess") .. " in ME"
     end
@@ -756,7 +963,7 @@ local function loadBee(a)
     end, 20)
     clearInterface(a)
     if r.ok then
-      r = putIn(a, queenOk)
+      r = putIn(a, queenOk and true, r.sure)
       if r.ok then return true end
     end
     local reason = r.waiting and "ME Interface gave no bees" or r.bad
@@ -849,12 +1056,13 @@ local function work(a)
       if p ~= lastP then
         lastP, moved, a.note, a.waited = p, E.clock, nil, nil
         -- mating takes 100 ticks at most, so this is a queen at work: the bee can live here
-        if a.robot.chest and not E.fits[a.bee] and (call(a.machine, "getWorkMaxProgress") or 0) > 100 then
+        if a.robot.chest and not E.fits[fitKey(a)] and (call(a.machine, "getWorkMaxProgress") or 0) > 100 then
           local needs = {}
           for _, c in ipairs(a.cards or {}) do
-            if c[1] ~= CARD.light and c[1] ~= CARD.unlight and c[1] ~= CARD.seal then needs[#needs + 1] = { c[1], c[2] } end
+            if c[1] ~= CARD.light and c[1] ~= CARD.unlight and c[1] ~= CARD.seal
+              and not (a.plan and a.plan.cards and (CLIMATE[c[1]] or LADDER[c[1]])) then needs[#needs + 1] = { c[1], c[2] } end
           end
-          E.fits[a.bee] = { needs = needs }
+          E.fits[fitKey(a)] = { needs = needs }
           saveState()
         end
       end
@@ -867,6 +1075,19 @@ local function work(a)
         if result == "stopped" or result == "asleep" then return result end
         a.state, idle = "WORKING", nil
         if result == "wait" then idle = E.clock end
+      end
+    end
+
+    -- the cards for her special comb are in the chest now, or the setting was changed
+    if E.clock >= (a.retry or 0) and a.plan and a.plan.why and not a.plan.never then
+      a.retry = E.clock + 30
+      local needs = 0
+      for _, c in ipairs(otherNeeds(a)) do if not (a.slots and a.slots.fixed[c[1]]) then needs = needs + 1 end end
+      -- the slots were never counted when no card was in the chest: then the next loading does it
+      local plan = a.slots and planFor(a, needs)
+      if plan and plan.cards or not a.slots and next(a.robot.cards or {}) then
+        say(("%s: the cards for the special comb of %s are here"):format(a.name, a.bee))
+        return "cards"
       end
     end
 
@@ -893,8 +1114,11 @@ local function apiaryLoop(a)
   a.before = nil
   local it = before and E.byName[before.item]
   if it and it.wanted and not used("item", before.item, a) and not used("bee", before.bee, a)
-     and call(a.machine, "hasWork") and call(a.machine, "isWorkAllowed") then
-    a.bee, a.item, a.loaded, a.paired = before.bee, before.item, true, before.paired
+     and call(a.machine, "hasWork") and call(a.machine, "isWorkAllowed")
+     -- loaded by an older version: once out and in again, with the cards for her special comb
+     and (before.plan or not (a.robot.chest and E.cfg.special_combs and E.cfg.use_cards and E.special(before.bee))) then
+    a.bee, a.item, a.loaded, a.paired, a.plan = before.bee, before.item, true, before.paired, before.plan
+    a.slots, a.retry = a.plan and a.plan.slots, 60
     say(a.name .. ": still working, " .. a.bee)
   end
 
@@ -1067,7 +1291,7 @@ local function connect()
   table.sort(robots, function(a, b) return a.address < b.address end)
   for _, r in ipairs(robots) do
     local short = r.address:sub(1, 4)
-    if r.version ~= 3 then return { "Robot " .. short .. " has an old program, update it (README)" } end
+    if r.version ~= 4 then return { "Robot " .. short .. " has an old program, update it (README)" } end
     E.status = "Robot " .. short .. " walks along the apiaries..."
     local s = ask(r, "survey", nil, 30)
     if not s.ok then return { "Robot " .. short .. ": " .. tostring(s.bad) } end
@@ -1114,7 +1338,7 @@ local function connect()
             problems[#problems + 1] = "Two robots claim the same apiary, check settings.cfg"
           else
             taken[m] = true
-            local a = { machine = m.address, side = s.side, pos = s.pos, robot = r, state = "WAITING", automated = s.auto }
+            local a = { machine = m.address, y = m.y, side = s.side, pos = s.pos, robot = r, state = "WAITING", automated = s.auto }
             a.name = (#robots > 1 and short .. " " or "") .. (walks and s.pos .. " " or "") .. SIDE_NAMES[s.side]
             apiaries[#apiaries + 1] = a
           end

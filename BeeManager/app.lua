@@ -105,7 +105,7 @@ local function picker(heading, rows, free, note, done, back)
       local r, y = shown[p.top + i], 4 + i
       if r then
         local selected = p.top + i == p.at
-        line(y, (" %s %s"):format(cut(r.text, 30), r.right or ""), r.color, selected and T.accent or nil)
+        line(y, (" %s %s"):format(cut(r.text, r.narrow or 30), r.right or ""), r.color, selected and T.accent or nil)
         area(1, w, y, function() done(r) end)
       else
         line(y, "")
@@ -247,15 +247,40 @@ function editPage(name)
     end)
     put(2, 8, "Bees that make it:", T.headerText, nil, w - 2)
     for i, bee in ipairs(it.bees) do
-      local y = 7 + 2 * i
-      if y <= h then
+      local y = 6 + 3 * i
+      if y < h - 1 then
         put(2, y, bee, nil, nil, 40)
         put(4, y + 1, E.wantsText(bee), GRAY, nil, w - 4)
+        for _, one in ipairs(E.wants(bee)) do
+          if one.special then
+            local climate, cards = E.specialText(one)
+            put(4, y + 2, ("special: %s  needs %s [%s]"):format(one.special, climate, cards), one.only == "mega" and T.warn or GRAY, nil, w - 4)
+            break
+          end
+        end
         button(44, y, "Remove", function() E.removeBee(bee, name) saveAndShow(name) end)
       end
     end
   end
   return p
+end
+
+-- Every bee with special products and the climate it must have for them, your own bees first.
+local function specialList()
+  local rows, mine = {}, E.me and E.scanBees() or {}
+  for _, s in ipairs(E.specials()) do
+    local name, bee = s[1], s[2]
+    local climate, cards = E.specialText(bee)
+    local own = mine[name:lower()] ~= nil or E.bees[name] ~= nil
+    rows[#rows + 1] = { text = name, narrow = 20, right = cut(climate, 16) .. cards .. ": " .. bee.special, own = own,
+      color = bee.only == "mega" and T.warn or own and GREEN or nil }
+  end
+  table.sort(rows, function(a, b)
+    if a.own ~= b.own then return a.own end
+    return a.text < b.text
+  end)
+  local back = function() open(mainPage) end
+  picker("Special combs: climate and cards", rows, false, "the robot puts these cards in by itself", function() end, back)
 end
 
 -- The log: back = how many lines above the newest one. It stays put when new lines come.
@@ -293,10 +318,11 @@ function mainPage.draw()
   title("Bee manager" .. (E.paused and "  [PAUSED]" or ""))
   local x = button(2, 2, E.paused and "Start" or "Pause", function() E.pause(not E.paused) end)
   x = button(x, 2, "+ Add", addNew)
+  x = button(x, 2, "Special combs", specialList)
   x = button(x, 2, "Setup", function() open(setupPage) end)
   x = button(x, 2, "Up", function() scroll = math.max(0, scroll - 5) end)
   x = button(x, 2, "Down", function() scroll = scroll + 5 end)
-  put(x, 2, "click a row to change it", GRAY, nil, w - x + 1)
+  put(x, 2, "click a row", GRAY, nil, w - x + 1)
   line(3, "")
 
   local y, last = 4, h - 5
@@ -323,7 +349,7 @@ function mainPage.draw()
     if battery and battery < 20 then row("    ! robot battery " .. battery .. "%", T.err) end
   end
   for _, a in ipairs(E.apiaries) do
-    if many and (listed >= 5 or not a.note and a.state ~= "LOADING" and a.state ~= "PROBLEM") then goto next end
+    if many and (listed >= 5 or not a.note and not (a.plan and a.plan.why) and a.state ~= "LOADING" and a.state ~= "PROBLEM") then goto next end
     listed = listed + 1
     if a.item and y <= last then area(1, w, y, function() if E.byName[a.item] then open(editPage(a.item)) end end) end
     row((" %s %s %s%s"):format(cut(a.name, 11), cut(a.state, 10),
@@ -331,6 +357,7 @@ function mainPage.draw()
       a.state == "UNLOADING" and a.left and ("  (cycle ends in " .. a.left .. " s)") or ""),
       a.state == "WORKING" and GREEN or a.state == "PROBLEM" and T.err or T.warn)
     if a.note then row("    ! " .. a.note, T.err) end
+    if a.plan and a.plan.why and a.bee then row("    no special comb: " .. a.plan.why, T.warn) end
     if not many and a.robot.energy and a.robot.energy < 20 then row("    ! robot battery " .. a.robot.energy .. "%", T.err) end
     ::next::
   end
@@ -404,7 +431,7 @@ function setupPage.draw()
     "when a bee works but its resource does not grow (0 = never)",
     numeric("warn_minutes", "Warn after how many minutes? (0 = never)", 100000))
   setting("Use mated queens", c.use_queens and "yes" or "no",
-    "a mated queen hides her mate, so she could be a hybrid mother",
+    "also queens with a wrong or unknown mate; good ones are always used",
     function() c.use_queens = not c.use_queens E.save() end)
   setting("Robot looks", c.facing == "" and "automatic" or c.facing, "the direction it walks to (F3); only matters when it walks",
     function()
@@ -420,6 +447,8 @@ function setupPage.draw()
       numeric("keep_drones", "How many drones of each species to keep?", 1000))
     setting("Upgrade cards", c.use_cards and "yes" or "no", "put cards from the chest in when a bee cannot work, take them out with her",
       function() c.use_cards = not c.use_cards E.save() end)
+    setting("Special combs", c.special_combs and "yes" or "no", "cards make exactly the climate of the bee, only then it makes special combs",
+      function() c.special_combs = not c.special_combs E.save() end)
     local trash = false
     for _, r in ipairs(E.robots) do trash = trash or r.trash end
     put(2, y, trash and "Bees in the chest, trash can found" or "NO TRASH CAN above or in front of the robot: extra drones pile up",

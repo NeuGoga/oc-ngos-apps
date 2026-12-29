@@ -96,6 +96,28 @@ Only drones are ever thrown away. Without a trash can they collect in the chest,
 Bees need no scanning, the robot goes by their name: 1 princess + at least 1 drone in the chest or ME.
 Put only **pure** bees there. An unscanned hybrid looks the same as a pure bee; scanned hybrids are refused.
 
+## Special combs
+
+Many bees make their best comb only while they are **jubilant**: the apiary has **exactly** the temperature and
+humidity of the species. Tolerance genes let a bee work elsewhere, but do not make it jubilant there.
+
+- The robot puts cards for exactly that climate in before the bee and takes them out with it.
+- **Special combs** on the main page lists all of these bees with climate and cards, your own first. The same list
+  is in [JUBILANCE.md](JUBILANCE.md).
+- Put into the chest: 1 each of Plains, Winter, Jungle, Desert, Ocean and HELL Emulation, and some Heaters, Coolers,
+  Humidifiers and Dryers (up to 8 of each). For several apiaries accordingly more.
+- **One free upgrade slot** is enough for Normal/Normal, Cold/Normal, Warm/Damp, Hot/Arid and Hellish/Arid. The other
+  climates need **two**, Icy/Arid (Naquadah) needs **three**.
+- If cards or slots are missing, the bee works without its special comb and the main page says what is missing.
+  When the cards arrive in the chest, the bee is taken out once and gets them.
+- Some bees, such as Drake or Infinity, make it only in the **Mega Apiary**.
+- Setup > Special combs switches this off.
+
+## Mated queens
+
+A queen in the chest is used when there is no princess with a drone. The robot reads her mate from the item: she is
+used only when both are pure and of the same species. Setup > Use mated queens allows every queen.
+
 ## Upgrade cards
 
 Keep **one upgrade slot of every apiary free** and put spare Industrial Apiary upgrades into the bee chest
@@ -136,12 +158,14 @@ joined by a wireless link (Quantum Ring), there is no cable between the places a
 **Robot:** with an Internet Card in it, type
 
 ```
-wget https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/BeeManager/robot.lua /home/bees.lua
+wget -f https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/BeeManager/robot.lua /home/bees.lua
 ```
 
 Without one, copy `/apps/BeeManager/robot.lua` from the main computer with a floppy disk.
 Then start it with `/home/bees.lua`. Add that line to the end of `/home/.shrc` and it starts by
 itself after a reboot.
+
+**Update:** update the app in the store. On the robot press Ctrl+Alt+C, type the `wget` line again, then `reboot`.
 
 Start the robot first, then open **BeeManager**. Problems with the setup are listed on its screen.
 
@@ -179,4 +203,4 @@ Add to `/etc/bees/settings.cfg` the coordinates of each robot (F3) and its own M
 },
 ```
 
-Status: runs in the game with 2 apiaries. The upgrade cards are tested against a simulator only.
+Status: runs in the game with 2 apiaries. Upgrade cards, special combs and mated queens are tested against a simulator only.
