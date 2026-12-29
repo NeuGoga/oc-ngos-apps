@@ -84,7 +84,7 @@ wget -f https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/GeneLab/robo
 ```
 
 Without an Internet Card copy `robot.lua` to `/home/genelab.lua` by hand or with a floppy. Then start it. App and robot are updated separately: after an update of the app do the robot too.
-Add the line `/home/genelab.lua` to the end of `/home/.shrc`, then it starts by itself after a reboot.
+Add the line `/home/genelab.lua` to the end of `/home/.shrc`, then it starts by itself after a reboot. The key **Q** stops it after the current step.
 
 ## Use
 

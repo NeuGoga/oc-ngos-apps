@@ -13,11 +13,19 @@ local T = ngos and ngos.theme or { bg = 0x000000, header = 0x333333, headerText 
 local GREEN, GRAY = 0x00FF00, 0x999999
 
 -- The engine stays in memory, so opening the app again shows the same one.
-local E = _G.beemanager
+-- After an update the old one must go: the bees keep working, the new one looks where they are.
+local VERSION = 8
+local E, paused = _G.beemanager, nil
+if E and E.VERSION ~= VERSION then
+  E.stop()
+  E, paused, _G.beemanager = nil, E.paused, nil
+end
 if not E then
   E = dofile(HOME .. "engine.lua")
+  if E.VERSION ~= VERSION then error("app.lua and engine.lua are from different versions, update BeeManager again", 0) end
   _G.beemanager = E
   E.load()
+  E.paused = paused or E.paused
 end
 E.start()
 

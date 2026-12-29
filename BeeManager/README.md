@@ -166,7 +166,7 @@ Without one, copy `/apps/BeeManager/robot.lua` from the main computer with a flo
 Then start it with `/home/bees.lua`. Add that line to the end of `/home/.shrc` and it starts by
 itself after a reboot.
 
-**Update:** update the app in the store. On the robot press Ctrl+Alt+C, type the `wget` line again, then `reboot`.
+**Update:** update the app in the store. On the robot press Q, type the `wget` line again, then `reboot`.
 
 Start the robot first, then open **BeeManager**. Problems with the setup are listed on its screen.
 

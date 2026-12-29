@@ -23,6 +23,7 @@ local DEFAULTS = { resume = 90, rotate_minutes = 0, warn_minutes = 30, use_queen
 local E = { apiaries = {}, items = {}, log = {}, errors = {}, robots = {}, bees = {}, targets = {},
             cfg = {}, blocked = {}, trusted = {}, fits = {}, sleeping = {}, unfit = {}, clock = 0, paused = false, status = "Starting" }
 E.DEFAULTS = DEFAULTS
+E.VERSION = 8                                      -- change it here and in app.lua together
 
 ---------------------------------------------------------------- helpers
 local function say(text)
@@ -810,6 +811,7 @@ local function fit(a)
       E.unfit[a.bee] = E.clock + 3600            -- the special comb is tried again after an hour
       base, a.plan = {}, planFor(a)
       a.plan.slots, a.plan.never = a.slots, true
+      say(("%s: %s: no special comb: %s"):format(a.name, a.bee, a.plan.why))
       _, r = setCards(a, base)
       readChest(a.robot)
     end

@@ -698,12 +698,13 @@ end
 ---------------------------------------------------------------- listening
 modem.open(PORT)
 if modem.isWireless() then pcall(modem.setStrength, 400) end
-print("Bee robot ready. Ctrl+C stops it.")
+print("Bee robot ready. Press Q to stop it.")
 
 local last = {}          -- a repeated request gets the old answer, never a second swap
 while true do
-  local ev, _, from, port, _, tag, id, cmd, args = event.pull("modem_message")
-  if ev and port == PORT and tag == "bees?" and commands[cmd] then
+  local ev, _, from, port, _, tag, id, cmd, args = event.pull()
+  if ev == "interrupted" or ev == "key_down" and port == 0x10 then break end      -- Ctrl+C or the key Q
+  if ev == "modem_message" and port == PORT and tag == "bees?" and commands[cmd] then
     if not last[from] or last[from].id ~= id then
       local ok, reply = pcall(commands[cmd], serial.unserialize(args or "{}") or {})
       if not ok then reply = { bad = tostring(reply) } end
@@ -714,3 +715,5 @@ while true do
     modem.send(from, PORT, "bees!", id, last[from].text)
   end
 end
+modem.close(PORT)
+print("Stopped. Type /home/bees.lua to start again.")

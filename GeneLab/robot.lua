@@ -1355,7 +1355,16 @@ if modem.isWireless() then pcall(modem.setStrength, 400) end
 if _G.genelabRadio then event.ignore("modem_message", _G.genelabRadio) end
 _G.genelabRadio = onRadio
 event.listen("modem_message", onRadio)
-print("GeneLab robot, version " .. VERSION .. ". Ctrl+Alt+C stops it.")
+local quit = false                               -- stops between two steps, never with a bee half way
+local function onKey(name, _, _, code)
+  if name == "interrupted" or code == 0x10 then
+    if not quit then print("Stopping after this step ...") end
+    quit = true
+  end
+end
+event.listen("key_down", onKey)
+event.listen("interrupted", onKey)
+print("GeneLab robot, version " .. VERSION .. ". Press Q to stop it.")
 print("It waits for orders: open GeneLab on the main computer.")
 
 local lastProblem
@@ -1386,9 +1395,12 @@ while true do
   local till, stop = computer.uptime() + math.max(0.05, wait or 1), false
   repeat
     if not pcall(os.sleep, math.max(0.05, math.min(1, till - computer.uptime()))) then stop = true break end       -- Ctrl+Alt+C
-  until wake or computer.uptime() >= till
-  if stop then break end
+  until wake or quit or computer.uptime() >= till
+  if stop or quit then break end
   wake = false
 end
 event.ignore("modem_message", onRadio)
+event.ignore("key_down", onKey)
+event.ignore("interrupted", onKey)
 _G.genelabRadio = nil
+print("Stopped. Type /home/genelab.lua to start again.")

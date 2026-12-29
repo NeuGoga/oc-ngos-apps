@@ -1,20 +1,20 @@
 {
-  version = "0.9.7",
+  version = "0.9.8",
   files = {
     ["app.lua"] = {
       url = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/BeeManager/app.lua",
       path = "BeeManager/app.lua",
-      sha256 = "9d2165fc0465e3441aaaf8ee4ddd9d7d56256bd9bdc41401a5d4a95bb668cab6"
+      sha256 = "e172c466de0ddbe472691cb1d8ae0fc4567894cd91641af1c706592ba2640dd2"
     },
     ["engine.lua"] = {
       url = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/BeeManager/engine.lua",
       path = "BeeManager/engine.lua",
-      sha256 = "55218c50ec75caa99eef5d8a01cc09ff5da4dd468524031b47c3ee667c3860f1"
+      sha256 = "7e4060deb7beb0e4f8afb79ad5246a0eb37e55303f31971053ee8d3552fdc6da"
     },
     ["robot.lua"] = {
       url = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/BeeManager/robot.lua",
       path = "BeeManager/robot.lua",
-      sha256 = "a91cd339bada26da6051be7f6e2c28f87913e69b84b1414f8863785a74fd72a7"
+      sha256 = "2ea8bedae6bdeb1696e59f7340203703cf62fb16ade6758a96813f56951fa6f2"
     },
     ["beedb.txt"] = {
       url = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/BeeManager/beedb.txt",

@@ -1,5 +1,5 @@
 {
-  version = "0.9.2",
+  version = "0.9.3",
   files = {
     ["app.lua"] = {
       url = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/GeneLab/app.lua",
@@ -9,7 +9,7 @@
     ["robot.lua"] = {
       url = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/GeneLab/robot.lua",
       path = "GeneLab/robot.lua",
-      sha256 = "23cad37475a9b8d483ac146954b7cbd901fc7d95c9eed059a2175ffe13d01284"
+      sha256 = "ef7648f3caea03e152bdb9545987822fdab48905b6fdfc7c2468ded2496e5226"
     }
   }
 }
