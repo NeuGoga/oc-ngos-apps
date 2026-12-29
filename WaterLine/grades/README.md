@@ -9,7 +9,7 @@ The file returns a table. `K` is the core's tool box, `u` the unit (`u.cfg`, `u.
 | `supplied(K, u)` | yes | may the next cycle start? `true`, or `false, reason[, isProblem]`; also called during a cycle |
 | `run(K, u, c)` | yes | the work of one cycle, in a coroutine: use `K.wait(s)`, leave when `c.over()`; set `c.short` / `c.stuck` |
 | `settings` | | list of `{ key, name, default, explain, unit, zero, choices }` |
-| `devices` | | list of `{ key, name, ctype }`; the address is then in `u.dev[key]` |
+| `devices` | | list of `{ key, name, ctype, match, items }`; the address is then in `u.dev[key]`. `match(K, addr)` tells whether a block is the right one when several grades have the same kind; `items = true`: Setup shows inventories around it instead of tanks |
 | `sides` | | list of `{ key, device, name }`; the side number is in `u.cfg[key]`, -1 = not chosen |
 | `setup(K, u)` | | find sides, report with `K.missing(u, text)` |
 | `sensor(s, low, value)` | | read one extra line of scanner text into `s`; chance is read by the core. Match both forms: the sentence and the key (GTNH 2.9.3), see `K.sensor` |
@@ -22,6 +22,7 @@ The file returns a table. `K` is the core's tool box, `u` the unit (`u.cfg`, `u.
 The core does: on/off, water to keep, leaving input water, plant and ME checks, broken cycles, saving, all pages.
 
 Tools: `K.call(addr, method, ...)`, `K.wait`, `K.show(u, state, note)`, `K.say(u, text)`, `K.sensor(u)`, `K.tanks(addr)`,
+`K.items(addr)`, `K.inventory(addr, side)`, `K.fluids(addr, side)`, `K.itemInME(name, damage)`,
 `K.refresh()`, `K.inME(word)`, `K.isFluid(f, word)`, `K.number`, `K.missing`, `K.E` (the engine).
 
 Read a value, then ask `c.over()` before trusting it: the next cycle can begin in the same tick.

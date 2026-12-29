@@ -21,6 +21,7 @@ local COMMON = {
 }
 
 local E = {
+  VERSION = 3,                         -- change it here and in app.lua together
   CYCLE = 120, SIDES = { [0] = "down", "up", "north", "south", "west", "east" },
   NAMES = { "Clarifier", "Ozonation", "Flocculation", "pH Adjustment", "Plasma Heating",
             "UV Treatment", "Degassing", "Baryonic Perfection" },
@@ -70,7 +71,7 @@ local function fields(mod)             -- every setting of a grade with its defa
   local t = { on = true, machine = "" }
   for _, s in ipairs(COMMON) do t[s.key] = s.default end
   for _, s in ipairs(mod.settings or {}) do t[s.key] = s.default end
-  for _, d in ipairs(mod.devices or {}) do t[d.key] = "" end
+  for _, d in ipairs(mod.devices or {}) do t[d.key], t[d.key .. "_auto"] = "", "" end
   for _, s in ipairs(mod.sides or {}) do t[s.key] = -1 end
   return t
 end
@@ -142,25 +143,115 @@ local function pick(u, want, list, what)
   else K.missing(u, #list .. " of " .. what .. " found, choose one in Setup") end
 end
 
+-- Looking around a transposer takes about a second. While blocks are being searched
+-- everybody shares one look.
+local look
+local function searching(f, ...)
+  if look then return f(...) end
+  look = {}
+  local ok, err = pcall(f, ...)
+  look = nil
+  if not ok then error(err, 0) end
+end
+local function shared(kind, f)
+  return function(addr)
+    if not look then return f(addr) end
+    look[kind .. addr] = look[kind .. addr] or f(addr)
+    return look[kind .. addr]
+  end
+end
+
+function K.fluids(addr, side)          -- list of { name, label, amount }
+  local tanks, out = call(addr, "getFluidInTank", side), {}
+  for _, f in pairs(type(tanks) == "table" and tanks or {}) do
+    if type(f) == "table" and (f.amount or 0) > 0 then out[#out + 1] = f end
+  end
+  return out
+end
+
+-- One inventory: { name, stacks = { { slot, name, label, damage, size } } }
+function K.inventory(addr, side)
+  local list = call(addr, "getAllStacks", side)
+  if not list then return nil end
+  local ok, all = pcall(function() return list.getAll() end)
+  local out = {}
+  for i, st in pairs(ok and type(all) == "table" and all or {}) do   -- this list starts at 0, slots start at 1
+    if type(i) == "number" and type(st) == "table" and (st.size or 0) > 0 then
+      out[#out + 1] = { slot = math.floor(i) + 1, name = st.name, label = st.label, damage = st.damage, size = st.size }
+    end
+  end
+  table.sort(out, function(a, b) return a.slot < b.slot end)
+  return { stacks = out }
+end
+
+-- Inventories around a transposer: { [side] = { name, stacks } }
+K.items = shared("items", function(addr)
+  local out = {}
+  for side = 0, 5 do
+    local slots = call(addr, "getInventorySize", side)
+    if type(slots) == "number" and slots > 0 then
+      local s = K.inventory(addr, side)
+      if s then
+        s.name = tostring(call(addr, "getInventoryName", side) or "inventory")
+        out[side] = s
+      end
+    end
+  end
+  return out
+end)
+
 -- Tanks around a transposer: { [side] = { name, level, capacity, fluid, fluids } }
-function K.tanks(addr)
+K.tanks = shared("tanks", function(addr)
   local out = {}
   for side = 0, 5 do
     local capacity = call(addr, "getTankCapacity", side)
     if type(capacity) == "number" and capacity > 0 then
-      local s = { capacity = capacity, level = call(addr, "getTankLevel", side) or 0, fluids = {},
+      local s = { capacity = capacity, level = call(addr, "getTankLevel", side) or 0,
                   name = tostring(call(addr, "getInventoryName", side) or "tank") }
-      local tanks = call(addr, "getFluidInTank", side)
-      for _, f in pairs(type(tanks) == "table" and tanks or {}) do
-        if type(f) == "table" and (f.amount or 0) > 0 then
-          s.fluid = s.fluid or f.label or f.name
-          s.fluids[#s.fluids + 1] = f
-        end
-      end
+      s.fluids = K.fluids(addr, side)
+      s.fluid = s.fluids[1] and (s.fluids[1].label or s.fluids[1].name)
       out[side] = s
     end
   end
   return out
+end)
+
+-- Finds the block for one job. Several grades have transposers, so a job can bring
+-- match(K, addr): is that the right one? The last one found that way is remembered
+-- for the time when its chest or tank is empty.
+local function pickDevice(u, d)
+  local list, cfg = E.find(d.ctype), u.cfg
+  if cfg[d.key] ~= "" or not d.match then return pick(u, cfg[d.key], list, d.name) end
+  local fit, free = {}, {}
+  local auto = d.key .. "_auto"
+  for _, addr in ipairs(list) do
+    local taken, chosen = false, false
+    for _, o in ipairs(E.list) do
+      for _, od in ipairs(o.mod.devices or {}) do
+        if od.ctype == d.ctype and od ~= d then
+          if o.cfg[od.key] == addr then chosen = true end
+          if o.dev[od.key] == addr or o.cfg[od.key .. "_auto"] == addr or od.match and od.match(K, addr) then taken = true end
+        end
+      end
+    end
+    if not chosen then
+      if d.match(K, addr) then fit[#fit + 1] = addr
+      elseif not taken then free[#free + 1] = addr end
+    end
+  end
+  local found
+  if #fit == 1 then found = fit[1]
+  elseif #fit == 0 then
+    for _, addr in ipairs(free) do if addr == cfg[auto] then return addr end end
+    return pick(u, "", free, d.name)
+  else return pick(u, "", fit, d.name) end
+  if cfg[auto] ~= found then
+    if cfg[auto] ~= "" then            -- another block: forget its sides
+      for _, s in ipairs(u.mod.sides or {}) do if s.device == d.key then cfg[s.key] = -1 end end
+    end
+    cfg[auto] = found
+  end
+  return found
 end
 
 ---------------------------------------------------------------- reading
@@ -218,6 +309,12 @@ function K.inME(word)                  -- litres of one fluid in the network
     if type(f) == "table" and K.isFluid(f, word) then n = n + (f.size or f.amount or 0) end
   end
   return n
+end
+
+function K.itemInME(name, damage)      -- how many of one item are in the network
+  if not E.meOk then return nil end
+  local st = call(E.me, "getItemInNetwork", { name = name, damage = damage })
+  return type(st) == "table" and math.floor(st.size or 0) or 0
 end
 
 function K.refresh() if E.clock - (E.readAt or -9) > 2 then readNetwork() end end
@@ -327,12 +424,12 @@ local function loadCommon()
   readNetwork()
 end
 
-local function loadUnit(u)
+local function loadNow(u)
   u.errors, u.dev, u.cycle, u.last, u.hold, u.full, u.wantSince, u.want = {}, {}, nil, nil, nil, false, nil, nil
   u.machine = pick(u, u.cfg.machine, E.machines(u.mod.unit), "Adapter on the controller of the " .. u.name .. " unit")
   if u.machine then
-    for _, d in ipairs(u.mod.devices or {}) do u.dev[d.key] = pick(u, u.cfg[d.key], E.find(d.ctype), d.name) end
     local before = serial.serialize(u.cfg)
+    for _, d in ipairs(u.mod.devices or {}) do u.dev[d.key] = pickDevice(u, d) end
     if u.mod.setup then u.mod.setup(K, u) end
     if serial.serialize(u.cfg) ~= before then E.save() end
     if E.meLost then K.missing(u, "ME network chosen in General setup is not connected any more")
@@ -348,9 +445,11 @@ local function loadUnit(u)
   end)
 end
 
+local function loadUnit(u) searching(loadNow, u) end
+
 function E.load()
   loadCommon()
-  for _, u in ipairs(E.list) do if not u.cycle then loadUnit(u) end end
+  searching(function() for _, u in ipairs(E.list) do if not u.cycle then loadNow(u) end end end)
 end
 
 local function readGrades()
@@ -452,7 +551,7 @@ function E.step()
   if E.clock >= nextCheck then           -- finds blocks that were just connected
     nextCheck = E.clock + 10
     if not E.me then loadCommon() end
-    for _, u in ipairs(E.list) do if #u.errors > 0 and not u.cycle then loadUnit(u) end end
+    searching(function() for _, u in ipairs(E.list) do if #u.errors > 0 and not u.cycle then loadNow(u) end end end)
   end
   if E.clock >= nextLook then
     nextLook = E.clock + 3

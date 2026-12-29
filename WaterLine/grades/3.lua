@@ -11,7 +11,13 @@ local G = {
     { key = "chance", name = "Success chance", unit = "%", default = 100, choices = { 100, 90, 80, 70, 60, 50 },
       explain = "100 is best; less saves PAC but loses water" },
   },
-  devices = { { key = "transposer", name = "Transposer", ctype = "transposer" } },
+  devices = {
+    { key = "transposer", name = "Transposer", ctype = "transposer", match = function(K, addr)
+      for _, s in pairs(K.tanks(addr)) do
+        for _, f in ipairs(s.fluids) do if K.isFluid(f, PAC) then return true end end
+      end
+    end },
+  },
   sides = {
     { key = "source", device = "transposer", name = "PAC tank" },
     { key = "hatch", device = "transposer", name = "input hatch" },

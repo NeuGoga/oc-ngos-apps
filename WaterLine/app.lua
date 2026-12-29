@@ -15,9 +15,16 @@ local COLORS = { WORKING = 0x3399FF, READY = GREEN, FULL = GREEN, WAITING = YELL
   PAUSED = GRAY, OFF = GRAY, STARTING = GRAY, ["NO MACHINE"] = GRAY }
 
 -- The engine stays in memory, so opening the app again shows the same one.
+-- After an update the old one is replaced: it asks the machines to stop, the new one goes on.
+local VERSION = 3
 local E = _G.waterline
+if E and E.VERSION ~= VERSION then
+  E.stop()
+  E, _G.waterline = nil, nil
+end
 if not E then
   E = dofile("/apps/WaterLine/engine.lua")
+  if E.VERSION ~= VERSION then error("app.lua and engine.lua are from different versions, update WaterLine again", 0) end
   _G.waterline = E
   E.load()
 end
@@ -181,7 +188,7 @@ function gradePage(u)
       end
       row("")
       local format = " %-28s %15s   %s"
-      row(format:format("STOCK", "LITRES", "GOAL"), T.headerText, T.header)
+      row(format:format("STOCK", "AMOUNT", "GOAL"), T.headerText, T.header)
       local g, keep, leave = u.grade, u.cfg.target, u.cfg.leave
       local out, input = E.meOk and E.water[g], E.meOk and E.water[g - 1]
       row(format:format("Grade " .. g .. " water (product)", out and number(out) or "no ME",
@@ -225,6 +232,24 @@ local function device(y, name, chosen, list, addr, set)
     function() set(nextOf(list, chosen)) end)
 end
 
+-- Looking around a transposer takes about a second, so not at every redraw.
+local around = {}
+local function lookAround(d, addr)
+  local old = around[addr .. d.key]
+  if not old or computer.uptime() - old.time > 10 then
+    old = { time = computer.uptime(), sides = d.items and E.kit.items(addr) or E.kit.tanks(addr) }
+    old.time = computer.uptime()
+    around[addr .. d.key] = old
+  end
+  return old.sides
+end
+
+local function content(t)
+  if t.capacity then return t.fluid and number(t.level) .. " L " .. t.fluid or "empty, holds " .. number(t.capacity) .. " L" end
+  if #t.stacks == 0 then return "empty" end
+  return number(t.stacks[1].size) .. " " .. tostring(t.stacks[1].label) .. (#t.stacks > 1 and ", " .. #t.stacks .. " stacks" or "")
+end
+
 function setupPage(u)
   local p = {}
   function p.draw()
@@ -232,10 +257,11 @@ function setupPage(u)
     clear(2, h)
     local c, mod = u.cfg, u.mod
     local x = button(2, 2, "Back", function() open(gradePage(u)) end)
-    x = button(x, 2, "Search again", function() E.load() end)
+    x = button(x, 2, "Search again", function() around = {} E.load() end)
     if mod.test then
       button(x, 2, mod.testName or "Test", function()
         local ok, text = E.test(u)
+        around = {}
         message = { text = text, color = ok and GREEN or T.err }
       end)
     end
@@ -274,7 +300,7 @@ function setupPage(u)
         line(y, " AROUND: " .. d.name .. "   (click what each side is)", T.headerText, T.header)
         y = y + 1
         local addr, found = u.dev[d.key], false
-        local tanks = addr and d.ctype == "transposer" and E.kit.tanks(addr)
+        local tanks = addr and d.ctype == "transposer" and lookAround(d, addr)
         for side = 0, 5 do
           local t = tanks and tanks[side]
           if addr and (t or not tanks) then
@@ -286,8 +312,7 @@ function setupPage(u)
                 function() E.set(u, s.key, side) end)
             end
             if t then
-              put(a, y, t.fluid and number(t.level) .. " L " .. t.fluid or "empty, holds " .. number(t.capacity) .. " L",
-                GRAY, nil, w - a + 1)
+              put(a, y, content(t), GRAY, nil, w - a + 1)
             end
             y = y + 1
           end

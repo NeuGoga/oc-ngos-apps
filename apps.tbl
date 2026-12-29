@@ -26,7 +26,7 @@
   {
     id = "WaterLine",
     name = "WaterLine",
-    desc = "Runs the purified water line, grade 3 for now (beta, needs a transposer)",
+    desc = "Runs the purified water line, grades 3 and 4 for now (beta, needs transposers)",
     manifest = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/WaterLine/manifest.tbl"
   },
   {
