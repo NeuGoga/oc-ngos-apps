@@ -17,13 +17,13 @@ local DIR, PORT = "/etc/bees/", 4477
 local SIDE_NAMES = { [0] = "down", "up", "north", "south", "west", "east" }
 local OFFSET = { [0] = { 0, -1, 0 }, { 0, 1, 0 }, { 0, 0, -1 }, { 0, 0, 1 }, { -1, 0, 0 }, { 1, 0, 0 } }
 local BEE_ITEMS = { "Forestry:beePrincessGE", "Forestry:beeQueenGE", "Forestry:beeDroneGE" }
-local DEFAULTS = { resume = 90, rotate_minutes = 0, warn_minutes = 30, use_queens = false, use_cards = true, special_combs = true, keep_drones = 64, facing = "",
+local DEFAULTS = { resume = 90, rotate_minutes = 0, warn_minutes = 30, use_queens = false, use_cards = true, special_combs = true, only_special = true, keep_drones = 64, facing = "",
                    me = "", database = "", robots = {} }
 
 local E = { apiaries = {}, items = {}, log = {}, errors = {}, robots = {}, bees = {}, targets = {},
             cfg = {}, blocked = {}, trusted = {}, fits = {}, sleeping = {}, unfit = {}, clock = 0, paused = false, status = "Starting" }
 E.DEFAULTS = DEFAULTS
-E.VERSION = 10                                     -- change it here and in app.lua together
+E.VERSION = 11                                     -- change it here and in app.lua together
 
 ---------------------------------------------------------------- helpers
 local function say(text)
@@ -743,7 +743,7 @@ end
 -- that works with the old cards comes out once.
 local function climateKey(w) return w.only or w.exact[1] .. "/" .. w.exact[2] end
 local function planHolds(bee, plan)
-  if not plan or not plan.cards then return plan ~= nil end
+  if not plan or not plan.cards then return plan ~= nil and not E.cfg.only_special end
   for _, w in ipairs(E.wants(bee)) do
     if w.special and w.exact and climateKey(w) == plan.climate then return true end
   end
@@ -767,6 +767,40 @@ local function planFor(a, needed)
     return { why = ("needs %s: %d free slots, there %s %d"):format(E.cardText(ideal), slots, free == 1 and "is" or "are", math.max(0, free)) }
   end
   return { why = "needs " .. E.cardText(ideal) .. ", not in the chest" }
+end
+
+-- A bee whose special comb cannot be made stays in the chest (setting only_special). It is noted for
+-- each apiary, another one can have more free slots: a.denied[bee] = { why, till, never, slots }
+local function strict(a) return a.robot.chest and E.cfg.only_special and E.cfg.special_combs and E.cfg.use_cards end
+local function deny(a, bee, plan)
+  a.denied = a.denied or {}
+  local old = a.denied[bee]
+  if not old or old.why ~= plan.why then say(("%s: %s stays in the chest, no special comb: %s"):format(a.name, bee, plan.why)) end
+  a.denied[bee] = { why = plan.why, never = plan.never, slots = a.slots, till = E.clock + 180, look = E.clock + 10 }
+end
+local function denied(a, bee)
+  local d = a.denied and a.denied[bee]
+  if not d or not strict(a) then return false end
+  if d.never then return true end
+  if E.clock >= d.till then return false end     -- the robot looks again: a slot may be free now
+  if E.clock >= d.look and (E.unfit[bee] or 0) <= E.clock then
+    d.look = E.clock + 10
+    local w = E.special(bee)                     -- or the missing cards have come into the chest
+    if w and w.exact and climateCards(w.exact, a.y, d.slots and d.slots.free or 4, a.robot.cards or {}, d.slots and d.slots.fixed or {}) then return false end
+  end
+  return true
+end
+-- Why no apiary takes a bee for this resource; nil when one does or may.
+function E.deniedText(it)
+  local why
+  for _, bee in ipairs(it.bees or {}) do
+    for _, a in ipairs(E.apiaries) do
+      local d = strict(a) and a.denied and a.denied[bee]
+      if not d then return nil end
+      why = why or d.why
+    end
+  end
+  return why
 end
 
 -- What worked is remembered apart for a bee with a planned climate and without.
@@ -809,12 +843,15 @@ local function prepareCards(a)
     elseif special then
       a.plan = { why = special.only and "only the Mega Apiary makes " .. special.special or "needs " .. select(2, E.specialText(special)) .. ", not in the chest", never = special.only and true }
       a.slots, a.retry = nil, nil
-      say(("%s: %s: no special comb: %s"):format(a.name, a.bee, a.plan.why))
+      if not strict(a) then say(("%s: %s: no special comb: %s"):format(a.name, a.bee, a.plan.why)) end
     end
     return
   end
   local r = ask(a.robot, "cards", { side = a.side, pos = a.pos })
-  if not r.ok then return end
+  if not r.ok then
+    if special and strict(a) then a.plan = { why = r.bad or "the robot cannot read the cards" } end
+    return
+  end
   local fixed, mine = {}, {}
   for _, c in ipairs(a.cards or {}) do mine[c[1]] = c[2] end
   a.slots = { free = r.free, fixed = fixed }
@@ -861,7 +898,9 @@ local function prepareCards(a)
   local needs = 0
   for _, c in ipairs(otherNeeds(a)) do if not fixed[c[1]] then needs = needs + 1 end end
   local plan = planFor(a, needs)
+  if strict(a) and plan and plan.why then a.plan = plan return end
   if not fill(plan) then                         -- a wrong climate is worse than none
+    if strict(a) then a.plan = { why = "a card did not go in" } return end
     a.retry = E.clock + 1800
     fill({ why = "a card did not go in" })
   end
@@ -889,6 +928,12 @@ local function fit(a)
       -- no slot to try anything else. Mostly it is night or rain: wait once, then give up the special comb
       if not a.waited then
         a.waited, result = true, "wait"
+        ask(a.robot, "stash")
+        return true
+      end
+      if strict(a) then
+        E.unfit[a.bee], result = E.clock + 900, "special"
+        deny(a, a.bee, { why = "she does not start in her own climate with these slots (flowers, night, rain?)" })
         ask(a.robot, "stash")
         return true
       end
@@ -1013,6 +1058,14 @@ local function loadBee(a)
   if a.robot.chest then
     return withRobot(a, function()
       prepareCards(a)
+      if strict(a) and a.plan and a.plan.why then
+        local plan = a.plan
+        if a.cards then setCards(a, {}) ask(a.robot, "stash") end
+        a.plan = nil
+        deny(a, a.bee, plan)
+        return false, plan.why, "special"
+      end
+      if a.denied then a.denied[a.bee] = nil end
       local r = ask(a.robot, "take", { bee = a.bee, queenOk = E.cfg.use_queens or E.trusted[a.bee] or false })
       if r.ok then
         if r.ignoble then say(a.bee .. ": ignoble princess, she can die out") end
@@ -1076,7 +1129,7 @@ local function pick(a)
   for _, it in ipairs(E.items) do                 -- sorted, emptiest first
     if it.wanted and it.name ~= a.skip and not used("item", it.name, a) then
       for _, bee in ipairs(it.bees) do
-        if not used("bee", bee, a) and (E.blocked[bee] or 0) <= E.clock and not elsewhere(a, bee) then return it, bee end
+        if not used("bee", bee, a) and (E.blocked[bee] or 0) <= E.clock and not denied(a, bee) and not elsewhere(a, bee) then return it, bee end
       end
     end
   end
@@ -1116,6 +1169,10 @@ local function work(a)
     if not it then
       say(a.name .. ": " .. a.item .. " was removed from the list")
       return "done"
+    end
+    if strict(a) and a.plan and a.plan.why then   -- loaded before the setting was switched on
+      say(("%s: %s goes back, no special comb: %s"):format(a.name, a.bee, a.plan.why))
+      return "cards"
     end
     local mine = false
     for _, bee in ipairs(it.bees) do mine = mine or bee == a.bee end
@@ -1159,7 +1216,7 @@ local function work(a)
       if E.clock - idle > (a.waited and 700 or math.max(12, pace(2.5))) then
         if not useCards(a) then return "stopped" end
         local result = fit(a)
-        if result == "stopped" or result == "asleep" then return result end
+        if result == "stopped" or result == "asleep" or result == "special" then return result end
         a.state, idle = "WORKING", nil
         if result == "wait" then idle = E.clock end
       end
@@ -1176,6 +1233,7 @@ local function work(a)
         say(("%s: the cards for the special comb of %s are here"):format(a.name, a.bee))
         return "cards"
       end
+      if plan and plan.why then a.plan.why = plan.why end
     end
 
     if it.have ~= lastHave then lastHave, changed = it.have, E.clock end
@@ -1206,6 +1264,11 @@ local function apiaryLoop(a)
      and (planHolds(before.bee, before.plan) or not (a.robot.chest and E.cfg.special_combs and E.cfg.use_cards and E.special(before.bee))) then
     a.bee, a.item, a.loaded, a.paired, a.plan = before.bee, before.item, true, before.paired, before.plan
     a.slots, a.retry = a.plan and a.plan.slots, 60
+    if a.plan and a.plan.why then                -- the note is from before the restart, the list may be newer
+      local special = false
+      for _, w in ipairs(E.wants(a.bee)) do special = special or w.special and w.exact end
+      if not special then a.plan = nil end
+    end
     say(a.name .. ": still working, " .. a.bee)
   end
 
@@ -1242,11 +1305,14 @@ local function apiaryLoop(a)
       until nextItem
     end
     a.item, a.bee = nextItem.name, nextBee          -- reserved before anything can yield
-    say(("%s: loading %s for %s"):format(a.name, a.bee, a.item))
+    if not (a.denied and a.denied[a.bee]) then say(("%s: loading %s for %s"):format(a.name, a.bee, a.item)) end
     local ok, err, keep = loadBee(a)
     if ok then
       call(a.machine, "setWorkAllowed", true)
       say(a.name .. ": " .. a.bee .. " is in")
+    elseif keep == "special" then                -- she waits in the chest, the next bee may come
+      a.bee, a.item, a.loaded, a.state = nil, nil, false, "IDLE"
+      wait(0.5)
     else
       say(a.name .. ": " .. tostring(err))
       -- The bee may still sit in an apiary that has not been emptied since the start.

@@ -175,6 +175,10 @@ Start the robot first, then open **BeeManager**. Problems with the setup are lis
 
 ## Use
 
+A bee that has a special comb is only loaded when that comb can be made: right cards in the chest, enough free upgrade slots.
+Otherwise she stays in the chest, the screen says what is missing, and the apiary takes the next bee. Bees without a special
+comb always work. Setup > No special comb switches this off.
+
 - **+ Add**: search the bee, search the resource, type the amount. Bees you own come first (green).
 - Click a row to change the amount, add another bee for it, or delete it.
 - **Setup**: percent for restarting, taking turns, warnings, which ME Interface and Database to use.

@@ -14,7 +14,7 @@ local GREEN, GRAY = 0x00FF00, 0x999999
 
 -- The engine stays in memory, so opening the app again shows the same one.
 -- After an update the old one must go: the bees keep working, the new one looks where they are.
-local VERSION = 10
+local VERSION = 11
 local E, paused = _G.beemanager, nil
 if E and E.VERSION ~= VERSION then
   E.stop()
@@ -384,6 +384,11 @@ function mainPage.draw()
       a.state == "WORKING" and GREEN or a.state == "PROBLEM" and T.err or T.warn)
     if a.note then row("    ! " .. a.note, T.err) end
     if a.plan and a.plan.why and a.bee then row("    no special comb: " .. a.plan.why, T.warn) end
+    if not many and not a.bee and E.cfg.only_special then
+      for bee, d in pairs(a.denied or {}) do
+        if E.bees[bee] then row(("    %s stays in the chest: %s"):format(bee, d.why), T.warn) end
+      end
+    end
     if not many and a.robot.energy and a.robot.energy < 20 then row("    ! robot battery " .. a.robot.energy .. "%", T.err) end
     ::next::
   end
@@ -399,6 +404,7 @@ function mainPage.draw()
     local status, color = "enough", T.text
     if worker then status, color = worker.name .. ": " .. tostring(worker.bee), GREEN
     elseif not it.have then status = "reading"
+    elseif it.wanted and E.deniedText(it) then status, color = "stays in chest", T.warn
     elseif it.wanted then place = place + 1 status, color = "queue #" .. place, T.warn end
     if i > scroll and y <= last then
       area(1, w, y, function() open(editPage(it.name)) end)
@@ -475,6 +481,8 @@ function setupPage.draw()
       function() c.use_cards = not c.use_cards E.save() end)
     setting("Special combs", c.special_combs and "yes" or "no", "cards make exactly the climate of the bee, only then it makes special combs",
       function() c.special_combs = not c.special_combs E.save() end)
+    setting("No special comb", c.only_special and "stay in chest" or "work anyway", "bees that have a special comb, but cards or slots for it are missing",
+      function() c.only_special = not c.only_special E.save() end)
     local trash = false
     for _, r in ipairs(E.robots) do trash = trash or r.trash end
     put(2, y, trash and "Bees in the chest, trash can found" or "NO TRASH CAN above or in front of the robot: extra drones pile up",
