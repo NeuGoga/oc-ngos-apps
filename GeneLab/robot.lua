@@ -12,7 +12,7 @@ local computer  = require("computer")
 local event     = require("event")
 local serial    = require("serialization")
 
-local VERSION, PORT = 3, 4478
+local VERSION, PORT = 4, 4478
 local CFG, STATE = "/etc/genelab.cfg", "/etc/genelab.state"
 
 local function part(name)
@@ -1338,14 +1338,92 @@ function commands.forget() st.busy, st.pending, st.foreign, st.acclimatise, st.m
 function commands.look() problems, lookedAt, looks = { "looking around" }, -100, 0 return { ok = true } end
 function commands.step() single = true return { ok = true } end
 
+---------------------------------------------------------------- a new program over the radio
+-- The app sends it in pieces. It takes the place of this one only when it has arrived complete and
+-- undamaged; the old one stays next to it as .old. Only the main computer that spoke to this robot
+-- first may do that (its address is in OWNER; delete the file after changing its network card).
+local HEAD, ME, OWNER = "-- GeneLab robot", "/home/genelab.lua", "/etc/genelab.owner"
+local incoming, restart, owner
+
+local function readAll(path)
+  local f = io.open(path, "r")
+  if not f then return nil end
+  local text = f:read("*a")
+  f:close()
+  return text
+end
+do                                               -- where this program really is
+  local path = os.getenv("_")
+  local f = path and io.open(path, "r")
+  if f then
+    if f:read(#HEAD) == HEAD then ME = path end
+    f:close()
+  end
+  owner = readAll(OWNER)
+end
+local function meet(from)
+  if owner then return end
+  local f = io.open(OWNER, "w")
+  if f then f:write(from) f:close() end
+  owner = from
+end
+local function checksum(sum, text)
+  for i = 1, #text do sum = (sum * 31 + text:byte(i)) % 2147483647 end
+  return sum
+end
+
+function commands.update(a, from)
+  if owner ~= from then return { bad = "this robot belongs to another computer. If not: delete " .. OWNER .. " on the robot and restart it" } end
+  local new, old = ME .. ".new", ME .. ".old"
+  if a.part == 0 then incoming = { part = 0, of = a.of, size = a.size, sum = a.sum } end
+  if not incoming or a.part ~= 0 and a.part ~= incoming.part + 1 then return { bad = "a piece is missing, start the update again" } end
+  incoming.part = a.part
+  local f, why = io.open(new, a.part == 0 and "w" or "a")
+  local ok = f
+  if f and a.data then ok, why = f:write(a.data) end
+  if f then f:close() end
+  if not ok then incoming = nil return { bad = "cannot write " .. new .. ": " .. tostring(why) } end
+  if a.part < incoming.of then return { ok = true } end
+
+  local size, sum, want = 0, 0, incoming         -- read back from the disk: is it really all there?
+  incoming = nil
+  f = io.open(new, "r")
+  while f do
+    local text = f:read(2048)
+    if not text then f:close() break end
+    size, sum = size + #text, checksum(sum, text)
+  end
+  if size ~= want.size or sum ~= want.sum then
+    os.remove(new)
+    return { bad = "the new program arrived damaged (disk full?), the old one stays" }
+  end
+  os.remove(old)
+  os.rename(ME, old)
+  if not os.rename(new, ME) then
+    os.rename(old, ME)
+    return { bad = "cannot replace " .. ME .. ", the old program stays" }
+  end
+  restart = true
+  return { ok = true }
+end
+
+local function startAgain()
+  print("New program is here, starting it.")
+  for line in (readAll("/home/.shrc") or ""):gmatch("[^\r\n]+") do
+    if not line:find("^%s*#") and line:find(ME:gsub("%.lua$", ""), 1, true) then computer.shutdown(true) end
+  end
+  return loadfile(ME)                            -- nothing would start it after a reboot
+end
+
 local last = {}                                  -- a repeated request gets the old answer
 local function onRadio(_, _, from, port, _, tag, id, cmd, args)
   if port ~= PORT or tag ~= "gene?" or not commands[cmd] then return end
+  meet(from)
   if not last[from] or last[from].id ~= id then
-    local ok, reply = pcall(commands[cmd], serial.unserialize(args or "{}") or {})
+    local ok, reply = pcall(commands[cmd], serial.unserialize(args or "{}") or {}, from)
     if not ok then reply = { bad = tostring(reply) } end
     last[from] = { id = id, text = serial.serialize(reply) }
-    if cmd ~= "status" and cmd ~= "bees" and cmd ~= "debug" and cmd ~= "stacks" and cmd ~= "genes" then wake = true end      -- an order: do not sleep on
+    if cmd ~= "status" and cmd ~= "bees" and cmd ~= "debug" and cmd ~= "stacks" and cmd ~= "genes" and cmd ~= "update" then wake = true end      -- an order: do not sleep on
   end
   modem.send(from, PORT, "gene!", id, last[from].text)
 end
@@ -1395,12 +1473,17 @@ while true do
   local till, stop = computer.uptime() + math.max(0.05, wait or 1), false
   repeat
     if not pcall(os.sleep, math.max(0.05, math.min(1, till - computer.uptime()))) then stop = true break end       -- Ctrl+Alt+C
-  until wake or quit or computer.uptime() >= till
-  if stop or quit then break end
+  until wake or quit or restart or computer.uptime() >= till
+  if stop or quit or restart then break end
   wake = false
 end
 event.ignore("modem_message", onRadio)
 event.ignore("key_down", onKey)
 event.ignore("interrupted", onKey)
 _G.genelabRadio = nil
+if restart then
+  local new, why = startAgain()
+  if new then return new() end
+  print(why)
+end
 print("Stopped. Type /home/genelab.lua to start again.")

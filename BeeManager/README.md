@@ -166,7 +166,10 @@ Without one, copy `/apps/BeeManager/robot.lua` from the main computer with a flo
 Then start it with `/home/bees.lua`. Add that line to the end of `/home/.shrc` and it starts by
 itself after a reboot.
 
-**Update:** update the app in the store. On the robot press Q, type the `wget` line again, then `reboot`.
+**Update:** update the app in the store, open it and press **Update robot** when it offers that. The robot takes the new program
+over the radio and starts again; the old one stays on it as `bees.lua.old`. A robot program older than version 5 needs the
+`wget` line once more by hand (stop it with Ctrl+Alt+C, afterwards `reboot`). A robot takes programs only from the first
+computer that spoke to it; after changing that computer's network card delete `/etc/bees.owner` on the robot and restart it.
 
 Start the robot first, then open **BeeManager**. Problems with the setup are listed on its screen.
 

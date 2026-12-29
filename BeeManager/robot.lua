@@ -10,7 +10,7 @@ local computer  = require("computer")
 local event     = require("event")
 local serial    = require("serialization")
 
-local PORT = 4477
+local VERSION, PORT = 5, 4477
 local QUEEN, DRONE, OLD_QUEEN, OLD_DRONE, EXTRA, CARDS = 1, 2, 3, 4, 5, 6   -- robot slots, cards from 6 on
 
 local function part(name)
@@ -322,7 +322,7 @@ end
 
 local commands = {}
 
-function commands.info() return { version = 4 } end
+function commands.info() return { version = VERSION } end
 
 -- Walks ahead as long as every step touches an apiary and lists them all.
 local AUTOMATION = 32215                         -- damage value of the Automation Upgrade
@@ -695,25 +695,109 @@ function commands.trim(a)
   return { ok = true, count = count }
 end
 
+---------------------------------------------------------------- a new program over the radio
+-- The app sends it in pieces. It takes the place of this one only when it has arrived complete and
+-- undamaged; the old one stays next to it as .old. Only the main computer that spoke to this robot
+-- first may do that (its address is in OWNER; delete the file after changing its network card).
+local HEAD, ME, OWNER = "-- Bee robot", "/home/bees.lua", "/etc/bees.owner"
+local incoming, restart, owner
+
+local function readAll(path)
+  local f = io.open(path, "r")
+  if not f then return nil end
+  local text = f:read("*a")
+  f:close()
+  return text
+end
+do                                               -- where this program really is
+  local path = os.getenv("_")
+  local f = path and io.open(path, "r")
+  if f then
+    if f:read(#HEAD) == HEAD then ME = path end
+    f:close()
+  end
+  owner = readAll(OWNER)
+end
+local function meet(from)
+  if owner then return end
+  local f = io.open(OWNER, "w")
+  if f then f:write(from) f:close() end
+  owner = from
+end
+local function checksum(sum, text)
+  for i = 1, #text do sum = (sum * 31 + text:byte(i)) % 2147483647 end
+  return sum
+end
+
+function commands.update(a, from)
+  if owner ~= from then return { bad = "this robot belongs to another computer. If not: delete " .. OWNER .. " on the robot and restart it" } end
+  local new, old = ME .. ".new", ME .. ".old"
+  if a.part == 0 then incoming = { part = 0, of = a.of, size = a.size, sum = a.sum } end
+  if not incoming or a.part ~= 0 and a.part ~= incoming.part + 1 then return { bad = "a piece is missing, start the update again" } end
+  incoming.part = a.part
+  local f, why = io.open(new, a.part == 0 and "w" or "a")
+  local ok = f
+  if f and a.data then ok, why = f:write(a.data) end
+  if f then f:close() end
+  if not ok then incoming = nil return { bad = "cannot write " .. new .. ": " .. tostring(why) } end
+  if a.part < incoming.of then return { ok = true } end
+
+  local size, sum, want = 0, 0, incoming         -- read back from the disk: is it really all there?
+  incoming = nil
+  f = io.open(new, "r")
+  while f do
+    local text = f:read(2048)
+    if not text then f:close() break end
+    size, sum = size + #text, checksum(sum, text)
+  end
+  if size ~= want.size or sum ~= want.sum then
+    os.remove(new)
+    return { bad = "the new program arrived damaged (disk full?), the old one stays" }
+  end
+  os.remove(old)
+  os.rename(ME, old)
+  if not os.rename(new, ME) then
+    os.rename(old, ME)
+    return { bad = "cannot replace " .. ME .. ", the old program stays" }
+  end
+  restart = true
+  return { ok = true }
+end
+
+local function startAgain()
+  print("New program is here, starting it.")
+  for line in (readAll("/home/.shrc") or ""):gmatch("[^\r\n]+") do
+    if not line:find("^%s*#") and line:find(ME:gsub("%.lua$", ""), 1, true) then computer.shutdown(true) end
+  end
+  return loadfile(ME)                            -- nothing would start it after a reboot
+end
+
 ---------------------------------------------------------------- listening
 modem.open(PORT)
 if modem.isWireless() then pcall(modem.setStrength, 400) end
-print("Bee robot ready. Press Q to stop it.")
+print("Bee robot ready, version " .. VERSION .. ". Press Q to stop it.")
 
 local last = {}          -- a repeated request gets the old answer, never a second swap
 while true do
   local ev, _, from, port, _, tag, id, cmd, args = event.pull()
   if ev == "interrupted" or ev == "key_down" and port == 0x10 then break end      -- Ctrl+C or the key Q
   if ev == "modem_message" and port == PORT and tag == "bees?" and commands[cmd] then
+    meet(from)
     if not last[from] or last[from].id ~= id then
-      local ok, reply = pcall(commands[cmd], serial.unserialize(args or "{}") or {})
+      local ok, reply = pcall(commands[cmd], serial.unserialize(args or "{}") or {}, from)
       if not ok then reply = { bad = tostring(reply) } end
       reply.energy = math.floor(computer.energy() / computer.maxEnergy() * 100)
       last[from] = { id = id, text = serial.serialize(reply) }
-      print(cmd .. ": " .. (reply.bad or "ok"))
+      if cmd ~= "update" or reply.bad then print(cmd .. ": " .. (reply.bad or "ok")) end
     end
     modem.send(from, PORT, "bees!", id, last[from].text)
+    if restart then break end
   end
 end
 modem.close(PORT)
+if restart then
+  local new, why = startAgain()
+  if new then return new() end
+  print(why)
+end
 print("Stopped. Type /home/bees.lua to start again.")

@@ -83,7 +83,14 @@ Robot: with an Internet Card in it, type this (the same line updates it later):
 wget -f https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/GeneLab/robot.lua /home/genelab.lua
 ```
 
-Without an Internet Card copy `robot.lua` to `/home/genelab.lua` by hand or with a floppy. Then start it. App and robot are updated separately: after an update of the app do the robot too.
+Without an Internet Card copy `robot.lua` to `/home/genelab.lua` by hand or with a floppy. Then start it.
+
+**Update:** update the app in the store, open it, press **Robot**, then **Update robot**. The robot takes the new program over the
+radio after its current step; the old one stays on it as `genelab.lua.old`. A robot program older than version 4 needs the
+`wget` line once more by hand. A robot takes programs only from the first computer that spoke to it; after changing that
+computer's network card delete `/etc/genelab.owner` on the robot and restart it.
+
+
 Add the line `/home/genelab.lua` to the end of `/home/.shrc`, then it starts by itself after a reboot. The key **Q** stops it after the current step.
 
 ## Use

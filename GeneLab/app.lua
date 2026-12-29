@@ -24,9 +24,9 @@ local S, log = nil, {}                           -- the last status, the log lin
 local jobs, nextId = {}, math.random(1, 1000000) -- waiting requests, the first one is on the air
 local bees, beesAt, loading = {}, nil, {}
 
-local function ask(cmd, args, done)
+local function ask(cmd, args, done, lost)
   nextId = nextId + 1
-  jobs[#jobs + 1] = { id = nextId, cmd = cmd, text = serial.serialize(args or {}), done = done, tries = 0, at = 0 }
+  jobs[#jobs + 1] = { id = nextId, cmd = cmd, text = serial.serialize(args or {}), done = done, lost = lost, tries = 0, at = 0 }
 end
 local function send()
   local j = jobs[1]
@@ -34,6 +34,7 @@ local function send()
   if j.tries >= 15 then                          -- no answer; a robot in the middle of its work can need a while
     table.remove(jobs, 1)
     robot = nil
+    if j.lost then j.lost() end
     return
   end
   j.tries, j.at = j.tries + 1, computer.uptime() + 3
@@ -56,9 +57,52 @@ if modem then
   if modem.isWireless() then pcall(modem.setStrength, 400) end
 end
 
+---------------------------------------------------------------- new program for the robot
+-- The store puts it next to this file. From version 4 on the robot takes it over the radio.
+local PROGRAM, PIECE = "/apps/GeneLab/robot.lua", 3000
+local newest, up = 0, nil                        -- version of the file; a running update { text, bad, over, till }
+local function readProgram()
+  local f = io.open(PROGRAM, "r")
+  local text = f and f:read("*a") or ""
+  if f then f:close() end
+  newest = tonumber(text:match("local VERSION, PORT = (%d+)")) or 0
+  return text
+end
+readProgram()
+
+local function updateRobot()
+  local text = readProgram()
+  local good, why = load(text, "=robot.lua")
+  up = { text = "The new program is on its way", want = newest }
+  local mine = up
+  local function fail(reason) mine.text, mine.over, mine.failed = "Update failed: " .. tostring(reason), true, true end
+  if not good then return fail("robot.lua on this computer is damaged, update GeneLab again. " .. tostring(why)) end
+  local parts, sum = math.ceil(#text / PIECE), 0
+  for i = 1, #text do sum = (sum * 31 + text:byte(i)) % 2147483647 end
+  local function piece(i)
+    mine.text = ("The robot gets its new program: %d %%"):format(math.floor(i / parts * 100))
+    if i == parts then mine.till = computer.uptime() + 240 end      -- its last answer can get lost in the restart, the version decides
+    ask("update", i == 0 and { part = 0, of = parts, size = #text, sum = sum } or { part = i, data = text:sub((i - 1) * PIECE + 1, i * PIECE) }, function(r)
+      if i == parts then
+        mine.bad = r.bad
+        if r.ok then mine.text = "The robot finishes its step and restarts" end
+      elseif r.ok then piece(i + 1)
+      else fail(r.bad) end
+    end, function() if i < parts then fail("no answer from the robot") end end)
+  end
+  piece(0)
+end
+local function checkUpdate(version)              -- version: the robot just told it
+  if not up or up.over or not up.till then return end
+  if version == up.want then up.text, up.over = "The robot runs program version " .. version .. " now", true
+  elseif version and up.bad then up.text, up.over, up.failed = "Update failed: " .. up.bad, true, true
+  elseif computer.uptime() > up.till then up.text, up.over, up.failed = "Update failed: the robot does not come back, look at its window", true, true end
+end
+
 local function status()
   ask("status", { seen = log[#log] and log[#log].n or 0 }, function(r)
     if not r.cfg then return end
+    checkUpdate(r.version)
     if r.logged < (log[#log] and log[#log].n or 0) then log = {} end            -- the robot was restarted
     local ordered = false                        -- this answer is older than an order still on its way
     for _, j in ipairs(jobs) do if j.cmd ~= "status" and j.cmd ~= "bees" and j.cmd ~= "stacks" and j.cmd ~= "genes" and j.cmd ~= "debug" then ordered = true end end
@@ -93,7 +137,7 @@ local function loadStacks(from)
 end
 
 local robotPage, D = { back = 0 }, nil           -- D: what the robot sees
-local NEED = 3                                   -- the robot program this app belongs to
+local NEED = 4                                   -- the robot program this app belongs to
 local function loadDebug()
   if S and S.version >= NEED then ask("debug", nil, function(r) if r.sides then D, robotPage.bad = r, nil else robotPage.bad = r.bad end end) end
 end
@@ -207,7 +251,8 @@ function mainPage.draw()
   if silent > 45 then line(y, " No answer from the robot for " .. math.floor(silent) .. " s", T.err)
   else line(y, " Robot: " .. S.status, S.problem and T.warn or GREEN) end
   line(y + 1, S.problem and "  ! " .. S.problem or S.energy < 20 and "  ! robot battery " .. S.energy .. " %, check the charger" or
-    S.version < NEED and "  ! the robot runs an old program, press Robot" or "", T.err)
+    S.version < NEED and "  ! the robot runs an old program, press Robot" or up and not up.over and "  " .. up.text or
+    S.version < newest and "  a new program for the robot is ready, press Robot" or "", T.err)
   line(y + 2, S.step and "  last step: " .. S.step or "", GRAY)
   y = y + 3
   if S.job then
@@ -454,15 +499,18 @@ function robotPage.draw()
     x = button(x, 2, "Look around", function() ask("look") status() loadDebug() end)
     x = button(x, 2, S.cfg.paused and "Start" or "Pause", function() set("paused", not S.cfg.paused) end)
     if S.cfg.paused then x = button(x, 2, "One step", function() ask("step") status() loadDebug() end) end
+    if S.version < newest and (not up or up.over) then x = button(x, 2, "Update robot", updateRobot) end
   end
   put(x, 2, "", nil, nil, w - x + 1)
-  line(3, "")
+  line(3, up and " " .. up.text or "", up and (up.failed and T.err or up.over and GREEN) or T.warn)
   if not S then line(4, " No robot yet", T.warn) clear(5, h) return end
   if S.version < NEED then
     line(4, " The robot runs an old program. Type this on the robot, then restart it:", T.warn)
     line(5, "")
     for i = 0, 2 do line(6 + i, " " .. unicode.sub(UPDATE, i * (w - 2) + 1, (i + 1) * (w - 2))) end
-    clear(9, h)
+    line(9, "")
+    line(10, " Later updates come from here: press Update robot.", GRAY)
+    clear(11, h)
     return
   end
   if not D then line(4, robotPage.bad and " " .. robotPage.bad or " reading...", GRAY) clear(5, h) return end
@@ -516,6 +564,7 @@ while true do
   local now = computer.uptime()
   if now >= nextStatus then
     nextStatus = now + 2
+    checkUpdate()
     if #jobs == 0 then
       status()
       if page == robotPage then loadDebug() end

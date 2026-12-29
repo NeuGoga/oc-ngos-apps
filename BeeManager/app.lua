@@ -14,7 +14,7 @@ local GREEN, GRAY = 0x00FF00, 0x999999
 
 -- The engine stays in memory, so opening the app again shows the same one.
 -- After an update the old one must go: the bees keep working, the new one looks where they are.
-local VERSION = 8
+local VERSION = 9
 local E, paused = _G.beemanager, nil
 if E and E.VERSION ~= VERSION then
   E.stop()
@@ -27,6 +27,7 @@ if not E then
   E.load()
   E.paused = paused or E.paused
 end
+E.checkProgram()                                 -- did the store bring a new program for the robots?
 E.start()
 
 ---------------------------------------------------------------- drawing
@@ -339,6 +340,23 @@ function mainPage.draw()
   end
   if #E.apiaries == 0 then row(" " .. E.status, T.warn) end
   for _, e in ipairs(E.errors) do row("  ! " .. e, T.err) end
+  local ready, byHand = E.outdated()
+  if E.updater then row("  " .. (E.updating or "Update starts") .. (E.paused and E.lock and E.lock ~= "update" and ": press Start" or ""), T.warn)
+  else
+    if E.updateError then row("  ! " .. E.updateError, T.err) end
+    if ready[1] and y <= last then
+      line(y, "")
+      put(3, y, "New program for " .. (#ready == 1 and "the robot" or #ready .. " robots"), T.warn, nil, 30)
+      button(34, y, "Update robot", E.update)
+      y = y + 1
+    end
+    if byHand > 0 then
+      row("  New robot program. Once by hand: stop the robot (Ctrl+Alt+C) and type there", T.warn)
+      local command = "wget -f https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/BeeManager/robot.lua /home/bees.lua"
+      for i = 1, #command, w - 6 do row("    " .. command:sub(i, i + w - 7), T.white) end
+      row("  then: reboot", T.warn)
+    end
+  end
   if E.chests and #E.apiaries > 0 then
     for _, r in ipairs(E.robots) do
       if not r.trash then row("  ! No trash can above or in front of the robot: extra drones pile up", T.err) end

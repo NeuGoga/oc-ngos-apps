@@ -23,7 +23,7 @@ local DEFAULTS = { resume = 90, rotate_minutes = 0, warn_minutes = 30, use_queen
 local E = { apiaries = {}, items = {}, log = {}, errors = {}, robots = {}, bees = {}, targets = {},
             cfg = {}, blocked = {}, trusted = {}, fits = {}, sleeping = {}, unfit = {}, clock = 0, paused = false, status = "Starting" }
 E.DEFAULTS = DEFAULTS
-E.VERSION = 8                                      -- change it here and in app.lua together
+E.VERSION = 9                                      -- change it here and in app.lua together
 
 ---------------------------------------------------------------- helpers
 local function say(text)
@@ -354,6 +354,80 @@ local function withRobot(a, job)
   clearInterface(a)
   E.lock = nil
   return ok, err, extra
+end
+
+---------------------------------------------------------------- new program for the robots
+-- The store puts it next to this file. From version 5 on a robot takes it over the radio.
+local PROGRAM, TAKES_UPDATES, PIECE = "/apps/BeeManager/robot.lua", 5, 3000
+
+function E.checkProgram()
+  local f = io.open(PROGRAM, "r")
+  local text = f and f:read("*a") or ""
+  if f then f:close() end
+  E.robotVersion = tonumber(text:match("local VERSION, PORT = (%d+)")) or 0
+  return text
+end
+-- Robots with an older program: those that can take the new one now, and how many need a hand.
+function E.outdated()
+  local ready, byHand = {}, 0
+  for _, r in ipairs(E.found or {}) do
+    if r.version < (E.robotVersion or 0) then
+      if r.version >= TAKES_UPDATES then ready[#ready + 1] = r else byHand = byHand + 1 end
+    end
+  end
+  return ready, byHand
+end
+
+local function updateRobot(r)
+  local short, text = "Robot " .. r.address:sub(1, 4), E.checkProgram()
+  local version, good, why = E.robotVersion, load(text, "=robot.lua")
+  if not good then return short .. ": robot.lua on this computer is damaged, update BeeManager again: " .. tostring(why) end
+  local parts, sum = math.ceil(#text / PIECE), 0
+  for i = 1, #text do sum = (sum * 31 + text:byte(i)) % 2147483647 end
+  E.updating = short .. " finishes its job first"
+  while E.lock do wait(0.3) end
+  E.lock = "update"
+  local answer
+  for i = 0, parts do
+    E.updating = ("%s gets its new program: %d %%"):format(short, math.floor(i / parts * 100))
+    answer = ask(r, "update", i == 0 and { part = 0, of = parts, size = #text, sum = sum } or { part = i, data = text:sub((i - 1) * PIECE + 1, i * PIECE) })
+    if not answer.ok and i < parts then return short .. ": " .. tostring(answer.bad) end
+  end
+  E.updating = short .. " restarts"
+  local till = E.clock + 120
+  while E.clock < till do
+    wait(2)
+    local now = ask(r, "info", nil, 1)
+    if now.version == version then
+      r.version = version
+      say(("%s runs program version %d now"):format(short, version))
+      return nil
+    end
+    -- the last answer can get lost in the restart, so the version decides
+    if now.version and not answer.ok and not answer.silent then return short .. ": " .. tostring(answer.bad) end
+  end
+  return short .. " does not answer after the update, look at its window"
+end
+
+function E.update()
+  local list = E.outdated()
+  if E.updater or not list[1] then return end
+  E.updateError = nil
+  E.updater = coroutine.create(function()
+    for _, r in ipairs(list) do
+      E.updateError = updateRobot(r)
+      if E.lock == "update" then E.lock = nil end
+      if E.updateError then say(E.updateError) return end
+    end
+  end)
+end
+function E.stepUpdate()
+  local ok, err = coroutine.resume(E.updater)
+  if not ok then E.updateError = "Update error: " .. tostring(err) say(E.updateError) end
+  if coroutine.status(E.updater) == "dead" then
+    if E.lock == "update" then E.lock = nil end
+    E.updater, E.updating = nil, nil
+  end
 end
 
 local function bees(n, d)
@@ -1290,10 +1364,11 @@ local function connect()
     robots[#robots + 1] = r
   end
   replies = {}
+  E.found = robots                               -- also those that cannot work yet
   table.sort(robots, function(a, b) return a.address < b.address end)
   for _, r in ipairs(robots) do
     local short = r.address:sub(1, 4)
-    if r.version ~= 4 then return { "Robot " .. short .. " has an old program, update it (README)" } end
+    if r.version < 4 then return { "Robot " .. short .. " has an old program" } end
     E.status = "Robot " .. short .. " walks along the apiaries..."
     local s = ask(r, "survey", nil, 30)
     if not s.ok then return { "Robot " .. short .. ": " .. tostring(s.bad) } end
@@ -1423,6 +1498,7 @@ function E.step()
   local now = computer.uptime()
   E.clock = E.clock + math.min(now - lastTime, 1)
   lastTime = now
+  if E.updater then E.stepUpdate() end
   if E.paused or E.broken then return end
   if E.setup then
     local ok, err = coroutine.resume(E.setup)
