@@ -28,5 +28,11 @@
     name = "WaterLine",
     desc = "Runs the purified water line, grade 3 for now (beta, needs a transposer)",
     manifest = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/WaterLine/manifest.tbl"
+  },
+  {
+    id = "GeneLab",
+    name = "GeneLab",
+    desc = "Gives bees the genes of your Genetic Template (beta, needs a robot)",
+    manifest = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/GeneLab/manifest.tbl"
   }
 }
