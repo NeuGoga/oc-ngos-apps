@@ -61,7 +61,7 @@ local function status()
     if not r.cfg then return end
     if r.logged < (log[#log] and log[#log].n or 0) then log = {} end            -- the robot was restarted
     local ordered = false                        -- this answer is older than an order still on its way
-    for _, j in ipairs(jobs) do if j.cmd ~= "status" and j.cmd ~= "bees" then ordered = true end end
+    for _, j in ipairs(jobs) do if j.cmd ~= "status" and j.cmd ~= "bees" and j.cmd ~= "stacks" and j.cmd ~= "genes" and j.cmd ~= "debug" then ordered = true end end
     if not (S and ordered) then S = r end
     for _, e in ipairs(r.log) do
       if not log[#log] or e.n > log[#log].n then log[#log + 1] = e end
@@ -81,8 +81,19 @@ local function loadBees(from)
   end)
 end
 
+local stacks, stacksAt, some = {}, nil, {}       -- every bee stack in the chest: { place, label, size, good, of, pure }
+local function loadStacks(from)
+  if not from then some = {} end
+  ask("stacks", { from = from or 1 }, function(r)
+    for _, b in ipairs(r.stacks or {}) do some[#some + 1] = b end
+    if r.next then loadStacks(r.next) return end
+    stacks, stacksAt = some, computer.uptime()
+    table.sort(stacks, function(a, b) if a[2] ~= b[2] then return a[2] < b[2] end return a[1] < b[1] end)
+  end)
+end
+
 local robotPage, D = { back = 0 }, nil           -- D: what the robot sees
-local NEED = 2                                   -- the robot program this app belongs to
+local NEED = 3                                   -- the robot program this app belongs to
 local function loadDebug()
   if S and S.version >= NEED then ask("debug", nil, function(r) if r.sides then D, robotPage.bad = r, nil else robotPage.bad = r.bad end end) end
 end
@@ -128,6 +139,7 @@ local function modOf(uid) return (tostring(uid):match("^([^%.]+)") or "") end
 
 ---------------------------------------------------------------- pages
 local mainPage, beePage, templatePage, setupPage = {}, { text = "", top = 0 }, {}, {}
+local genesPage, onePage = { text = "", top = 0 }, {}
 local back = 0                                   -- log lines scrolled back
 
 local function set(key, value)
@@ -176,6 +188,7 @@ function mainPage.draw()
   x = button(x, 2, "Template", function() open(templatePage) end)
   x = button(x, 2, "Setup", function() open(setupPage) end)
   x = button(x, 2, "Robot", function() loadDebug() open(robotPage) end)
+  x = button(x, 2, "Genes", function() loadStacks() open(genesPage) end)
   if S then
     x = button(x, 2, S.cfg.paused and "Start" or "Pause", function() set("paused", not S.cfg.paused) end)
     x = button(x, 2, "Auto: " .. (S.cfg.auto and "on" or "off"), function() set("auto", not S.cfg.auto) end)
@@ -324,6 +337,70 @@ function templatePage.draw()
   clear(y + 4, h)
 end
 
+-- All genes of a bee, without analyzing it: first the list of the chest, then one bee.
+local function shownStacks()
+  local out, text = {}, unicode.lower(genesPage.text)
+  for _, b in ipairs(stacks) do if unicode.lower(b[2]):find(text, 1, true) then out[#out + 1] = b end end
+  return out
+end
+function genesPage.draw()
+  title("Genes: which bee?")
+  local x = button(2, 2, "Back", function() open(mainPage) end)
+  x = button(x, 2, "Read again", function() loadStacks() end)
+  put(x, 2, S and S.version < NEED and "the robot runs an old program, press Robot" or stacksAt and "" or "reading...", T.warn, nil, w - x + 1)
+  line(3, " Search: " .. genesPage.text .. "_", T.white, T.header)
+  line(4, (" %s %-7s %-16s %s"):format(cut("BEE", 34), "COUNT", "TEMPLATE GENES", "SPECIES"), T.headerText)
+  local rows, size = shownStacks(), h - 4
+  genesPage.top = math.max(0, math.min(genesPage.top, #rows - size))
+  for i = 1, size do
+    local b, y = rows[i + genesPage.top], 4 + i
+    if b then
+      line(y, (" %s %-7d %-16s %s"):format(cut(b[2], 34), b[3], b[5] > 0 and ("%d of %d"):format(b[4], b[5]) or "-", b[6] == 1 and "pure" or "hybrid"),
+        b[6] ~= 1 and T.warn or b[5] > 0 and b[4] == b[5] and GREEN or nil)
+      area(1, w, y, function()
+        onePage.bee = nil
+        ask("genes", { at = b[1], label = b[2] }, function(r) onePage.bee = r end)
+        open(onePage)
+      end)
+    else line(y, i == 1 and stacksAt and " No bees in the chest" or "", GRAY) end
+  end
+end
+function genesPage.key(char, code)
+  if code == 14 then genesPage.text = unicode.sub(genesPage.text, 1, -2)
+  elseif code == 200 then genesPage.top = genesPage.top - 1
+  elseif code == 208 then genesPage.top = genesPage.top + 1
+  elseif char >= 32 and char ~= 127 then genesPage.text, genesPage.top = genesPage.text .. unicode.char(char), 0 end
+end
+function genesPage.wheel(by) genesPage.top = genesPage.top - by * 3 end
+function onePage.draw()
+  local b = onePage.bee
+  title("Genes" .. (b and b.label and " of " .. b.label or ""))
+  local x = button(2, 2, "Back", function() loadStacks() open(genesPage) end)
+  put(x, 2, "", nil, nil, w - x + 1)
+  line(3, "")
+  if not b or not b.genes then line(4, " " .. (b and b.bad or "reading..."), b and T.warn or GRAY) clear(5, h) return end
+  line(4, (" %s %s %s %s"):format(cut("GENE", 15), cut("FIRST", 19), cut("SECOND", 19), "TEMPLATE"), T.headerText, T.header)
+  local mine, t = {}, S and S.template or {}
+  for _, g in ipairs(b.genes) do mine[g[1]] = g end
+  local y = 5
+  local function row(chromosome, name)
+    local g, want = mine[chromosome], t[chromosome]
+    if g then
+      local good = want and g[2] == want and g[3] == want
+      line(y, (" %s %s %s %s"):format(cut(name, 15), cut(geneName(g[2]), 19), cut(geneName(g[3]), 19), want and geneName(want) or "-"),
+        good and GREEN or want and T.warn or g[2] ~= g[3] and T.warn or nil)
+      y = y + 1
+    end
+  end
+  row(0, "Species")
+  for _, g in ipairs(GENES) do if g[1] ~= 0 then row(g[1], g[2]) end end
+  line(y, "")
+  line(y + 1, " Green: both genes are those of the template. Yellow: not yet, or two different ones.", GRAY)
+  line(y + 2, (b.kind == "drone" or not b.kind) and "" or b.natural and " Pristine: this line never dies out." or
+    (" Ignoble, generation %d: old lines can die out."):format(math.floor(b.gen or 0)), GRAY)
+  clear(y + 3, h)
+end
+
 function setupPage.draw()
   title("Setup")
   local x = button(2, 2, "Back", function() open(mainPage) end)
@@ -442,6 +519,7 @@ while true do
     if #jobs == 0 then
       status()
       if page == robotPage then loadDebug() end
+      if page == genesPage and now - (stacksAt or 0) > 20 then loadStacks() end
       if page == beePage and now - (beesAt or 0) > 20 then loadBees() end
     end
   end

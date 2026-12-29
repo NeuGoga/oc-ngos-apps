@@ -12,7 +12,7 @@ local computer  = require("computer")
 local event     = require("event")
 local serial    = require("serialization")
 
-local VERSION, PORT = 2, 4478
+local VERSION, PORT = 3, 4478
 local CFG, STATE = "/etc/genelab.cfg", "/etc/genelab.state"
 
 local function part(name)
@@ -203,7 +203,7 @@ local function nbt(s)
 end
 
 ---------------------------------------------------------------- bees and genes
-local SPECIES, LIFESPAN, FERTILITY, TEMP, NOCTURNAL, HUMID, FLOWERS = 0, 2, 3, 4, 5, 7, 10
+local SPECIES, LIFESPAN, FERTILITY, TEMP, NOCTURNAL, HUMID, RAIN, CAVE, FLOWERS = 0, 2, 3, 4, 5, 7, 8, 9, 10
 
 local known, knownCount = {}, 0                  -- item data -> genes, unpacking costs time
 local pairsSeen = {}                             -- equal gene pairs share one table, that saves much memory
@@ -822,10 +822,88 @@ local function emptyApiary()
   return any
 end
 
-local seenTag, seenAt = nil, 0
+-- Upgrade cards from the chest for a queen that does not start. The apiary tells nobody why, so the genes say
+-- what can be wrong. st.cards = the cards the robot put in itself; the player's own are never touched.
+local LIGHT, SEAL, SKY, UNLIGHT, POLLEN = 32211, 32222, 32227, 32231, 32218
+local CARDNAME = { [LIGHT] = "Light", [SEAL] = "Seal", [SKY] = "Open Sky", [UNLIGHT] = "Night" }
+local function always(q, chromosome)             -- both genes say True
+  local g = q.g and q.g[chromosome]
+  return g ~= nil and tostring(g[1]):find("True") ~= nil and tostring(g[2]):find("True") ~= nil
+end
+local function cardOf(b) return b and b.name:find("metaitem.03", 1, true) and b.damage or nil end
+local function installed()
+  local list, free = {}, 0
+  for i = 1, 4 do
+    local card = keeper.getIndustrialUpgrade(apiarySide, i)
+    if type(card) == "table" and card.damage then list[card.damage] = i else free = free + 1 end
+  end
+  for i = #(st.cards or {}), 1, -1 do if not list[st.cards[i]] then table.remove(st.cards, i) end end
+  return list, free
+end
+local function takeCard(id, list)
+  local slot = freeSlot()
+  bot.select(slot)
+  keeper.removeIndustrialUpgrade(apiarySide, list[id], 1)
+  for i, mine in ipairs(st.cards) do if mine == id then table.remove(st.cards, i) break end end
+  save()
+  if bot.count(slot) == 0 then return false end
+  step("takes the " .. CARDNAME[id] .. " Upgrade out of the apiary")
+  store(slot)
+  return true
+end
+-- Puts one card into the apiary. Returns true, or false and why not.
+local function putCard(id, wanted)
+  local list, free = installed()
+  if list[id] then return false end
+  scan()
+  local at = find(function(b) return cardOf(b) == id and 1 end)
+  if not at then return false, "chest" end
+  local rival = id == LIGHT and UNLIGHT or id == UNLIGHT and LIGHT
+  for _, mine in ipairs({ table.unpack(st.cards or {}) }) do    -- the opposite, or one this queen does not need
+    if mine == rival or free == 0 and not wanted[mine] and not (rival and list[rival]) then
+      if takeCard(mine, list) then list[mine], free = nil, free + 1 end
+    end
+  end
+  if rival and list[rival] then return false, "rival" end
+  if free == 0 then return false, "slot" end
+  scan()
+  at = find(function(b) return cardOf(b) == id and 1 end)
+  local slot = at and grab("chest", at, 1)
+  chestOld = true
+  if not slot then return false, "chest" end
+  st.cards = st.cards or {}
+  st.cards[#st.cards + 1] = id
+  save()
+  bot.select(slot)
+  keeper.addIndustrialUpgrade(apiarySide, 1)
+  if bot.count(slot) == 0 then                   -- OpenComputers may leave an empty stack behind; moving it removes it
+    for i = 1, bot.inventorySize() do
+      if i ~= slot and bot.count(i) == 0 then pcall(bot.transferTo, i, 1) break end
+    end
+    say(CARDNAME[id] .. " Upgrade put into the apiary")
+    return true
+  end
+  table.remove(st.cards)
+  save()
+  store(slot)
+  return false, "slot"
+end
+
+local FLOWER = { flowersvanilla = "flowers", flowersnether = "nether wart", flowerscacti = "a cactus", flowersmushrooms = "mushrooms",
+  flowersend = "a dragon egg", flowersjungle = "vines or fern", flowerssnow = "flowers", flowerswheat = "wheat",
+  flowersgourd = "a pumpkin or melon stem", water = "a lily pad", sugar = "sugar cane", rock = "stone", book = "a bookshelf",
+  dead = "a dead bush", redstone = "a redstone torch", wood = "a log", leaves = "leaves", sapling = "a sapling", fruit = "fruit leaves",
+  flowerbookshelf = "a bookshelf" }
+local function flowerOf(q)
+  local gene = q.g and q.g[FLOWERS] and tostring(q.g[FLOWERS][1]):match("([^%.]+)$") or "?"
+  local name = FLOWER[gene:lower()]
+  return name and ("%s (%s)"):format(name, gene) or gene
+end
+
+local seenTag, seenAt, triedCards, lacking = nil, 0, {}, {}
 local function watchQueen(q)                     -- a bee sits in the queen slot: is that normal?
   local key = q.kind .. tostring(q.tag)
-  if key ~= seenTag then seenTag, seenAt = key, computer.uptime() end
+  if key ~= seenTag then seenTag, seenAt, triedCards, lacking = key, computer.uptime(), {}, {} end
   local waits = computer.uptime() - seenAt
   st.busy = st.busy or computer.uptime()
   if waits < 75 then show("the apiary starts") return end
@@ -843,12 +921,45 @@ local function watchQueen(q)                     -- a bee sits in the queen slot
   local hour = os.date("*t")
   hour = hour.hour + hour.min / 60
   local night = hour < 5.5 or hour > 18.4
-  local owl = q.g and q.g[NOCTURNAL] and tostring(q.g[NOCTURNAL][1]):find("True") and tostring(q.g[NOCTURNAL][2]):find("True")
-  if night and not owl and waits < 900 then show("the queen sleeps until morning") return end
+  local owl = always(q, NOCTURNAL)
+  -- what her genes do not cover, the likely one first
+  local order = {}
+  if not owl and night then order[1] = LIGHT end
+  if not always(q, CAVE) then order[#order + 1] = SKY end
+  if not always(q, RAIN) then order[#order + 1] = SEAL end
+  if not owl and not night then order[#order + 1] = LIGHT order[#order + 1] = UNLIGHT end     -- a dark place; a bee of the night
+  local wanted = {}
+  for _, id in ipairs(order) do wanted[id] = true end
+  if computer.uptime() - (triedCards.at or -100) < 10 then show("trying an upgrade card for the queen") return end
+  for _, id in ipairs(order) do
+    if not triedCards[id] then
+      triedCards[id] = true
+      local done, why = putCard(id, wanted)
+      lacking[id] = why
+      if done then
+        triedCards.at = computer.uptime()
+        show("trying an upgrade card for the queen")
+        return
+      end
+    end
+  end
+  local cards = installed()
+  if night and not owl and not cards[LIGHT] and waits < 900 then
+    show("the queen sleeps until morning, a Light Upgrade in the chest would wake her")
+    return
+  end
   local started, missing = startAcclimatise(q)
   if started then return end
-  local flower = q.g and q.g[FLOWERS] and tostring(q.g[FLOWERS][1]):gsub("^.*%.", "") or "?"
-  show("the queen does not work", ("the queen does not work: her flowers (%s), open sky, rain, power%s"):format(flower, missing and "; " .. missing or ", climate"))
+  local maybe = { "she needs " .. flowerOf(q) .. " near the apiary" }
+  if not owl and not cards[LIGHT] and not cards[UNLIGHT] then maybe[#maybe + 1] = night and "it is night (Light Upgrade)" or "it is dark, or she works at night only (Light or Night Upgrade)" end
+  if not always(q, CAVE) and not cards[SKY] then maybe[#maybe + 1] = "no open sky (Open Sky Upgrade)" end
+  if not always(q, RAIN) and not cards[SEAL] then maybe[#maybe + 1] = "rain (Seal Upgrade)" end
+  local temp, humid = needs(q)
+  if missing then maybe[#maybe + 1] = missing
+  elseif temp or humid then maybe[#maybe + 1] = "wrong climate" end
+  local full
+  for _, why in pairs(lacking) do full = full or why == "slot" end
+  show("the queen does not work", ("the queen does not work: %s%s"):format(table.concat(maybe, ", or "), full and ". No upgrade slot is free" or ""))
 end
 
 ---------------------------------------------------------------- jobs
@@ -1176,6 +1287,26 @@ function commands.bees(a)
   end
   return { bees = out, next = from + 50 <= #all and from + 50 or nil, count = #all }
 end
+-- Every bee in the chest with its place, some at a time, and all genes of one.
+function commands.stacks(a)
+  local out, at = {}, a.from or 1
+  while at <= chestSize and #out < 60 do
+    local b = chest[at]
+    if b and b.kind then
+      local good, of = matches(b)
+      out[#out + 1] = { at, tostring(b.label):sub(1, 40), b.size, good, of, pure(b) and 1 or 0 }
+    end
+    at = at + 1
+  end
+  return { stacks = out, next = at <= chestSize and at or nil }
+end
+function commands.genes(a)
+  local b = chest[a.at]
+  if not b or not b.kind or a.label and tostring(b.label):sub(1, 40) ~= a.label then return { bad = "this bee is not there any more" } end
+  local genes = {}
+  for c, pair in pairs(b.g) do genes[#genes + 1] = { c, pair[1], pair[2] } end
+  return { ok = true, label = b.label, size = b.size, kind = b.kind, gen = b.gen, natural = b.natural, genes = genes }
+end
 function commands.add(a)
   if type(a.uid) ~= "string" then return { bad = "which bee?" } end
   skip[a.uid] = nil
@@ -1214,7 +1345,7 @@ local function onRadio(_, _, from, port, _, tag, id, cmd, args)
     local ok, reply = pcall(commands[cmd], serial.unserialize(args or "{}") or {})
     if not ok then reply = { bad = tostring(reply) } end
     last[from] = { id = id, text = serial.serialize(reply) }
-    if cmd ~= "status" and cmd ~= "bees" and cmd ~= "debug" then wake = true end      -- an order: do not sleep on
+    if cmd ~= "status" and cmd ~= "bees" and cmd ~= "debug" and cmd ~= "stacks" and cmd ~= "genes" then wake = true end      -- an order: do not sleep on
   end
   modem.send(from, PORT, "gene!", id, last[from].text)
 end

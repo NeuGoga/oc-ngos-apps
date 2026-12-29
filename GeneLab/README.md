@@ -33,6 +33,7 @@ If you leave out the Acclimatiser the robot tells you which queen does not work 
 - no Automation Upgrade, the bees must come out
 - auto output off, and its front must not look at the robot
 - good cards to leave in: Speed, Seal (rain), Open Sky, Pollen Scrubber (no pollen in the chest)
+- one free upgrade slot, if the robot should help with Light, Night, Seal and Open Sky Upgrades from the chest
 - the flowers the template asks for must stand near it
 - only this one apiary may touch the robot
 
@@ -67,6 +68,9 @@ together into a crafting table. The page **Template** in the app shows which gen
 - with an Acclimatiser: 128 Blaze Rods, 64 Ice or 256 Snowballs, 64 Water Cans, 128 Sand. Snowballs work, but five
   times less often than Ice, and each queen needs 100 to 400 of them. Snow blocks do not work
 
+- optional: one Light, Night, Seal and Open Sky Upgrade. When a queen does not start, the robot reads in her genes
+  what she cannot stand and tries the card for it. It never takes out cards you put in yourself
+
 Finished bees are put at the end of the chest, everything else at the start.
 
 ## Install
@@ -94,6 +98,9 @@ first page say what is missing.
 **Robot** shows what the robot sees on each of its six sides, what is in the chest, its last steps and the last
 error. **Look around** searches the machines again. With **Pause** and **One step** it does one thing at a time.
 
+**Genes** lists every bee in the chest; click one to see all its genes next to those of the template. Nothing has to
+be analyzed.
+
 **Setup:** number of finished drones, which princesses may be used, imprinting princesses (faster, but they can
 die; never the last one), what happens to old drones and combs.
 
@@ -105,7 +112,9 @@ Open **Robot** first. A machine that is missing in the list does not touch the r
 
 - **the server hides item data**: `allowItemStackNBTTags` must be `true` in `config/OpenComputers.cfg` on the
   server. It is by default in GTNH 2.9.3.
-- **the queen does not work**: flowers, open sky, rain, night or climate. Hover over the apiary's error sign.
+- **the queen does not work**: the app names what her genes do not cover and the flower she needs. **No upgrade
+  replaces flowers**, the right ones must stand near the apiary. It is a conclusion from her genes, because the apiary
+  tells no computer the reason. Hover over its error sign to see the real one.
 - **the chest is almost full**: the robot already threw away its own spare drones, take something out.
 
 Status: beta. Tested against a simulator only, not in the game yet. Try it with bees you can replace.

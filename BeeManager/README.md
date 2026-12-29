@@ -126,7 +126,6 @@ together with the bee. It never touches the cards you put in yourself.
 
 | Problem | Upgrades it uses |
 |---|---|
-| no flowers | Pollen Scrubber |
 | temperature | Heater, Cooler: one more at a time until the bee works, up to 16 |
 | humidity | Humidifier, Dryer: the same |
 | temperature and humidity together | Plains, Jungle, Desert, Ocean, Winter, HELL Emulation |
@@ -136,12 +135,14 @@ together with the bee. It never touches the cards you put in yourself.
 - The app knows the default climate, active hours and flower of all 454 bees (click a resource to see them) and
   tries the cards that fit them first. A bee you bred for other traits still works, it only takes longer to find.
 - With one free slot a night bee cannot get a Night Upgrade and a Heater together, so it is tried again later.
+- **No card replaces flowers.** The right ones must stand near the apiary; the app shows which. A Pollen Scrubber only
+  stops pollination.
 - GregTech does not tell a computer what is wrong. When a queen does not start, the robot tries the cards in the
   chest one after the other. That can take a few minutes, once: what helped is remembered for that bee.
 - What a bee cannot live without comes first. Light, Night and Seal only go in when a slot is left; without them
   the bee waits for day or dry weather.
 - A card counts only from the next queen on. A queen that stops in the middle of her life has to wait.
-- One free slot takes one kind of card. A bee that needs two kinds, for example flowers and heat, needs two free slots.
+- One free slot takes one kind of card. A bee that needs two kinds, for example open sky and heat, needs two free slots.
 - Setup > Upgrade cards switches all of this off.
 
 ## Without cables

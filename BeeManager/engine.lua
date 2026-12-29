@@ -558,7 +558,7 @@ local function mayHelp(bee, id)
   if #list == 0 then return true end
   for _, w in ipairs(list) do
     local b = BIOME[id]
-    if b and b[1] >= w.t[1] and b[1] <= w.t[2] and b[2] >= w.h[1] and b[2] <= w.h[2] or id == CARD.pollen
+    if b and b[1] >= w.t[1] and b[1] <= w.t[2] and b[2] >= w.h[1] and b[2] <= w.h[2]
       or id == CARD.light and w.time == "D" or id == CARD.unlight and w.time == "N"
       or id == CARD.seal and not w.rain or id == CARD.sky and not w.cave
       or id == CARD.heater and w.t[1] > 1 and w.t[1] < 6 or id == CARD.cooler and w.t[2] < 5
@@ -854,7 +854,7 @@ local function fit(a)
       return t
     end
     local function search()
-      local single = owned(isNight() and { "light", "pollen", "sky", "seal", "unlight" } or { "unlight", "pollen", "sky", "seal", "light" })
+      local single = owned(isNight() and { "light", "sky", "seal", "unlight" } or { "unlight", "sky", "seal", "light" })
       if a.plan and a.plan.cards then             -- her climate is right already
         for _, id in ipairs(single) do if try({ id }) then return true end end
         for i, id in ipairs(single) do
@@ -1352,6 +1352,9 @@ local function connect()
   local saved = h and serial.unserialize(h:read("*a")) or {}
   if h then h:close() end
   E.trusted, E.fits = saved.trusted or {}, saved.fits or {}
+  for _, fit in pairs(E.fits) do                 -- up to 0.9.6 a Pollen Scrubber was taken for a help against missing flowers
+    for i = #(fit.needs or {}), 1, -1 do if fit.needs[i][1] == CARD.pollen then table.remove(fit.needs, i) end end
+  end
   for _, a in ipairs(apiaries) do
     a.before = (saved.inside or {})[a.machine]
     a.cards = (saved.cards or {})[a.machine]
