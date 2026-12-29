@@ -108,7 +108,7 @@ humidity of the species. Tolerance genes let a bee work elsewhere, but do not ma
   Humidifiers and Dryers (up to 8 of each). For several apiaries accordingly more.
 - **One free upgrade slot** is enough for Normal/Normal, Cold/Normal, Warm/Damp, Hot/Arid and Hellish/Arid. The other
   climates need **two**, Icy/Arid (Naquadah) needs **three**.
-- If cards or slots are missing, the bee works without its special comb and the main page says what is missing.
+- If cards or slots are missing, the bee stays in the chest and the main page says what is missing (Setup > No special comb: "work anyway" lets her run without it).
   When the cards arrive in the chest, the bee is taken out once and gets them.
 - Some bees, such as Drake or Infinity, make it only in the **Mega Apiary**.
 - Setup > Special combs switches this off.
@@ -181,6 +181,9 @@ comb always work. Setup > No special comb switches this off.
 
 - **+ Add**: search the bee, search the resource, type the amount. Bees you own come first (green).
 - Click a row to change the amount, add another bee for it, or delete it.
+- **Make now** (click a row): this resource goes first. If no apiary is free, the one with the least urgent work gives way
+  after its cycle. It ends when the wanted amount is there; if it was there already, it runs until **Stop making it now**.
+  The last one pressed goes first.
 - **Setup**: percent for restarting, taking turns, warnings, which ME Interface and Database to use.
 
 Everything is saved in `/etc/bees/`; you can edit those files by hand too, then press

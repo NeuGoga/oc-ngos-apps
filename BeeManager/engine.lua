@@ -18,12 +18,12 @@ local SIDE_NAMES = { [0] = "down", "up", "north", "south", "west", "east" }
 local OFFSET = { [0] = { 0, -1, 0 }, { 0, 1, 0 }, { 0, 0, -1 }, { 0, 0, 1 }, { -1, 0, 0 }, { 1, 0, 0 } }
 local BEE_ITEMS = { "Forestry:beePrincessGE", "Forestry:beeQueenGE", "Forestry:beeDroneGE" }
 local DEFAULTS = { resume = 90, rotate_minutes = 0, warn_minutes = 30, use_queens = false, use_cards = true, special_combs = true, only_special = true, keep_drones = 64, facing = "",
-                   me = "", database = "", robots = {} }
+                   me = "", database = "", robots = {}, forced = {} }
 
 local E = { apiaries = {}, items = {}, log = {}, errors = {}, robots = {}, bees = {}, targets = {},
             cfg = {}, blocked = {}, trusted = {}, fits = {}, sleeping = {}, unfit = {}, clock = 0, paused = false, status = "Starting" }
 E.DEFAULTS = DEFAULTS
-E.VERSION = 11                                     -- change it here and in app.lua together
+E.VERSION = 12                                     -- change it here and in app.lua together
 
 ---------------------------------------------------------------- helpers
 local function say(text)
@@ -776,7 +776,7 @@ local function deny(a, bee, plan)
   a.denied = a.denied or {}
   local old = a.denied[bee]
   if not old or old.why ~= plan.why then say(("%s: %s stays in the chest, no special comb: %s"):format(a.name, bee, plan.why)) end
-  a.denied[bee] = { why = plan.why, never = plan.never, slots = a.slots, till = E.clock + 180, look = E.clock + 10 }
+  a.denied[bee] = { why = plan.why, never = plan.never, odd = plan.odd, slots = a.slots, till = E.clock + 180, look = E.clock + 10 }
 end
 local function denied(a, bee)
   local d = a.denied and a.denied[bee]
@@ -849,12 +849,12 @@ local function prepareCards(a)
   end
   local r = ask(a.robot, "cards", { side = a.side, pos = a.pos })
   if not r.ok then
-    if special and strict(a) then a.plan = { why = r.bad or "the robot cannot read the cards" } end
+    if special and strict(a) then a.plan = { why = r.bad or "the robot cannot read the cards", odd = true } end
     return
   end
   local fixed, mine = {}, {}
   for _, c in ipairs(a.cards or {}) do mine[c[1]] = c[2] end
-  a.slots = { free = r.free, fixed = fixed }
+  a.slots, a.guess = { free = r.free, fixed = fixed }, nil
   for _, c in ipairs(r.installed or {}) do
     local left = c[2] - (mine[c[1]] or 0)
     if left > 0 then fixed[c[1]] = left else a.slots.free = a.slots.free + 1 end
@@ -900,7 +900,7 @@ local function prepareCards(a)
   local plan = planFor(a, needs)
   if strict(a) and plan and plan.why then a.plan = plan return end
   if not fill(plan) then                         -- a wrong climate is worse than none
-    if strict(a) then a.plan = { why = "a card did not go in" } return end
+    if strict(a) then a.plan = { why = "a card did not go in", odd = true } return end
     a.retry = E.clock + 1800
     fill({ why = "a card did not go in" })
   end
@@ -1120,19 +1120,91 @@ local function used(field, value, except)
 end
 E.used = used
 
+-- "Make now": E.cfg.forced[resource] = { n, hold }. The highest n was pressed last and goes first. It ends
+-- when the wanted amount is there; hold = it was there already, then it runs until switched off.
+local function forced(name) return (E.cfg.forced or {})[name] end
+E.isForced = forced
 local function updateWanted(it)
+  local f = forced(it.name)
+  if f and it.have >= it.target and not f.hold then
+    E.cfg.forced[it.name], f = nil, nil
+    writeTable("settings.cfg", "see README; everything here can be changed in the app", E.cfg)
+    say(it.name .. " is done, back to the normal order")
+  end
+  if f then it.wanted = true return end
   if it.have >= it.target then it.wanted = false
   elseif it.wanted == nil or it.have < it.target * E.cfg.resume / 100 then it.wanted = true end
 end
 
+local function forcedItems()                     -- the newest first
+  local list = {}
+  for name in pairs(E.cfg.forced or {}) do
+    if E.byName[name] and E.byName[name].wanted then list[#list + 1] = E.byName[name] end
+  end
+  table.sort(list, function(x, y) return forced(x.name).n > forced(y.name).n end)
+  return list
+end
+
 local function pick(a)
-  for _, it in ipairs(E.items) do                 -- sorted, emptiest first
+  local list = forcedItems()
+  for _, it in ipairs(E.items) do list[#list + 1] = it end    -- sorted, emptiest first
+  for _, it in ipairs(list) do
     if it.wanted and it.name ~= a.skip and not used("item", it.name, a) then
       for _, bee in ipairs(it.bees) do
         if not used("bee", bee, a) and (E.blocked[bee] or 0) <= E.clock and not denied(a, bee) and not elsewhere(a, bee) then return it, bee end
       end
     end
   end
+end
+
+-- Before a working bee is taken out for a forced one: would that one really run here?
+local function canMake(a, it)
+  for _, bee in ipairs(it.bees) do
+    if not used("bee", bee, a) and (E.blocked[bee] or 0) <= E.clock and not elsewhere(a, bee) then
+      local d = a.denied and a.denied[bee]
+      if not strict(a) or not E.special(bee) then return true end
+      if not (d and d.odd and E.clock < d.till + 1500) then
+        local cards = {}                         -- those in the apiary go home before
+        for id, n in pairs(a.robot.cards or {}) do cards[id] = n end
+        for _, c in ipairs(a.cards or {}) do cards[c[1]] = (cards[c[1]] or 0) + c[2] end
+        local slots = not a.guess and (d and d.slots or a.slots) or { free = 4, fixed = {} }
+        local plan = planFor({ bee = bee, y = a.y, slots = slots, robot = { chest = true, cards = cards } })
+        if not (plan and plan.why) then return true end
+        if not d then deny(a, bee, plan) end
+      end
+    end
+  end
+  return false
+end
+
+-- True when this apiary has to give its place to a forced resource.
+local function mustYield(a)
+  for _, it in ipairs(forcedItems()) do
+    local f, taken = forced(it.name), used("item", it.name) ~= nil
+    if not taken then
+      for _, bee in ipairs(it.bees) do
+        if bee == a.bee and (forced(a.item) or { n = 0 }).n < f.n then      -- the same bee makes both
+          a.item = it.name
+          return false
+        end
+      end
+      local best, rank
+      for _, o in ipairs(E.apiaries) do
+        if o.yieldTo == it.name or not o.loaded and o.state == "IDLE" and canMake(o, it) then taken = true break end
+        if o.loaded and o.state == "WORKING" and o.item and E.byName[o.item] then
+          local mine, x = forced(o.item), E.byName[o.item]
+          local r = mine and -mine.n or 1 + (x.have or 0) / x.target    -- the fullest first, then the oldest forced one
+          if (not mine or mine.n < f.n) and (not best or r > rank) and canMake(o, it) then best, rank = o, r end
+        end
+      end
+      if not taken and best == a then
+        a.yieldTo = it.name
+        say(("%s: %s makes room for %s"):format(a.name, a.bee, it.name))
+        return true
+      end
+    end
+  end
+  return false
 end
 
 local function sortQueue()
@@ -1142,6 +1214,27 @@ local function sortQueue()
     if rx ~= ry then return rx < ry end
     return x.name < y.name
   end)
+end
+
+function E.force(name, on)
+  local it, last = E.byName[name], 0
+  if not it then return end
+  for _, f in pairs(E.cfg.forced) do last = math.max(last, f.n) end
+  E.cfg.forced[name] = on and { n = last + 1, hold = (it.have or 0) >= it.target } or nil
+  for other in pairs(E.cfg.forced) do if not E.byName[other] then E.cfg.forced[other] = nil end end
+  writeTable("settings.cfg", "see README; everything here can be changed in the app", E.cfg)
+  it.wanted = on and true or nil
+  if not on and it.have then updateWanted(it) end
+  if on then
+    for _, bee in ipairs(it.bees) do             -- forget old refusals: something may have been repaired
+      E.blocked[bee], E.unfit[bee] = nil, nil
+      for _, a in ipairs(E.apiaries) do
+        a.guess = true
+        if a.denied then a.denied[bee] = nil end
+      end
+    end
+  end
+  say(on and "Make now: " .. name or name .. ": back to the normal order")
 end
 
 ---------------------------------------------------------------- one apiary
@@ -1162,7 +1255,7 @@ end
 local function work(a)
   a.state, a.waited = "WORKING", nil
   local started, changed, lastHave, idle, lastP, moved = E.clock, E.clock, nil, nil, nil, E.clock
-  local trimAt, trimmed = E.clock + 60, E.clock
+  local trimAt, trimmed, forceAt = E.clock + 60, E.clock, 0
   while true do
     wait(pace(1))
     local it = E.byName[a.item]
@@ -1192,6 +1285,11 @@ local function work(a)
       local seconds = E.clock - trimmed
       trimmed = E.clock
       trimAt = E.clock + trim(a, seconds)
+    end
+
+    if E.clock >= forceAt then
+      forceAt = E.clock + 3
+      if mustYield(a) then return "rotate" end
     end
 
     local p = call(a.machine, "getWorkProgress")
@@ -1240,11 +1338,11 @@ local function work(a)
     if E.cfg.warn_minutes > 0 and E.clock - changed > E.cfg.warn_minutes * 60 then
       say(("%s: no new %s for %d min, check combs and name"):format(a.name, a.item, E.cfg.warn_minutes))
       changed = E.clock
-      a.skip = a.item
-      if pick(a) then return "rotate" end
+      a.skip = not forced(a.item) and a.item or nil
+      if a.skip and pick(a) then return "rotate" end
       a.skip = nil
     end
-    if E.cfg.rotate_minutes > 0 and E.clock - started > E.cfg.rotate_minutes * 60 then
+    if E.cfg.rotate_minutes > 0 and not forced(a.item) and E.clock - started > E.cfg.rotate_minutes * 60 then
       a.skip = a.item
       if pick(a) then return "rotate" end
       a.skip = nil
@@ -1304,6 +1402,7 @@ local function apiaryLoop(a)
         nextItem, nextBee = pick(a)
       until nextItem
     end
+    a.yieldTo = nil
     a.item, a.bee = nextItem.name, nextBee          -- reserved before anything can yield
     if not (a.denied and a.denied[a.bee]) then say(("%s: loading %s for %s"):format(a.name, a.bee, a.item)) end
     local ok, err, keep = loadBee(a)

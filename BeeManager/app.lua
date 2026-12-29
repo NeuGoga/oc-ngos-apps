@@ -14,7 +14,7 @@ local GREEN, GRAY = 0x00FF00, 0x999999
 
 -- The engine stays in memory, so opening the app again shows the same one.
 -- After an update the old one must go: the bees keep working, the new one looks where they are.
-local VERSION = 11
+local VERSION = 12
 local E, paused = _G.beemanager, nil
 if E and E.VERSION ~= VERSION then
   E.stop()
@@ -249,11 +249,14 @@ function editPage(name)
         saveAndShow(name)
       end, back)
     end)
-    button(x, 6, p.sure and "Really delete?" or "Delete", function()
+    x = button(x, 6, p.sure and "Really delete?" or "Delete", function()
       if not p.sure then p.sure = true return end
       E.removeItem(name)
       saveAndShow()
     end)
+    local now = E.isForced(name)
+    button(x, 6, now and "Stop making it now" or "Make now", function() E.force(name, not now) end)
+    if now then put(2, 7, now.hold and "First in line until you stop it" or "First in line until the wanted amount is there", GREEN, nil, w - 2) end
     put(2, 8, "Bees that make it:", T.headerText, nil, w - 2)
     for i, bee in ipairs(it.bees) do
       local y = 6 + 3 * i
@@ -402,9 +405,10 @@ function mainPage.draw()
   for i, it in ipairs(E.items) do
     local worker = E.used("item", it.name)
     local status, color = "enough", T.text
-    if worker then status, color = worker.name .. ": " .. tostring(worker.bee), GREEN
+    if worker then status, color = (E.isForced(it.name) and "NOW " or "") .. worker.name .. ": " .. tostring(worker.bee), GREEN
     elseif not it.have then status = "reading"
     elseif it.wanted and E.deniedText(it) then status, color = "stays in chest", T.warn
+    elseif E.isForced(it.name) then status, color = "NOW, comes next", T.warn
     elseif it.wanted then place = place + 1 status, color = "queue #" .. place, T.warn end
     if i > scroll and y <= last then
       area(1, w, y, function() open(editPage(it.name)) end)
