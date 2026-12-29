@@ -84,7 +84,7 @@ Cosmic Neutronium|GregTech|Cosmic Neutronium Comb|t12 h22 Nr f:stone|gregtech:12
 Creepy|Extra Bees|Barren Comb|t56 h00 Brc f:dead bush|extrabees:50 Get
 Crumbling|Magic Bees|Transmuting Comb|t35 h01 D f:flowers|magicbees:50
 Cryolite|GregTech|Slag Comb, Cryolite Comb, Silver Comb|t24 h11 Dc f:vines or fern|gregtech:41 Silver Comb
-Cryotheum|GregTech|Blizz Comb, Cryotheum Comb|t66 h01 B f:flowers (snow)|gregtech:60 Cryotheum Comb
+Cryotheum|GregTech|Blizz Comb, Cryotheum Comb|t11 h01 B f:flowers (snow)|gregtech:10 Cryotheum Comb
 Cultivated|Forestry|Honey Comb|t33 h11 D f:flowers|forestry:31
 Cuprum|Magic Bees||t33 h11 Bc f:flowers|magicbees:31 Copper Nugget
 Cyanite|Extra Bees|Barren Comb, Cyanite Comb|t15 h02 Brc f:stone|extrabees:31 Cyanite Comb
@@ -146,6 +146,7 @@ Europa|GregTech|Jupiter Comb|t12 h11 Nr f:stone|gregtech:11 Europa Stone Dust, E
 Europium|GregTech|Europium Comb|t45 h11 N f:cactus|gregtech:51:mega Europium Comb
 Excited|Extra Bees|Energetic Comb|t33 h11 Dc f:redstone torch|extrabees:31
 Exotic|Forestry|Silky Comb|t45 h22 D f:vines or fern|forestry:42
+Explosive|GregTech||t66 h01 B f:flowers (snow)|gregtech:60
 Farmed|Extra Bees|Seedy Comb|t33 h11 D f:wheat|extrabees:31 Seed Comb
 Farmerly|Forestry|Wheaten Comb|t33 h11 D f:wheat|forestry:31
 Fermented|Extra Bees|Alcoholic Comb|t33 h11 D f:flowers|extrabees:31 Alcohol Comb
@@ -202,7 +203,7 @@ Ignis|Magic Bees||t25 h02 Dr f:Thaumcraft plant|magicbees:50 Fire Propolis
 Imperial|Forestry|Dripping Comb|t33 h11 D f:flowers|forestry:31
 Impregnable|Extra Bees|Rocky Comb, Titanium Comb|t15 h02 Brc f:stone|extrabees:31 Titanium Comb
 Indigo|Extra Bees|Purple Tinted Comb|t33 h11 D f:flowers|extrabees:31 Purple Comb
-Indium|GregTech|Indium Comb, Netherite Comb|t66 h00 Bc f:nether wart|gregtech:60 Netherite Comb
+Indium|GregTech|Indium Comb|t45 h11 D f:cactus|gregtech:51
 Industrious|Forestry|Stringy Comb|t33 h11 D f:flowers|forestry:31
 Infectious|Extra Bees||t34 h12 D f:vines or fern|extrabees:31
 Infernal|Magic Bees|Molten Comb|t46 h00 Bc f:nether wart|magicbees:60
@@ -274,6 +275,7 @@ Neodymium|GregTech|Rare Earth Comb, Neodymium Comb|t45 h11 D f:cactus|gregtech:5
 Neon|GregTech|Neon Comb|t13 h11 Nr f:flowers|gregtech:11
 Neptune|GregTech|Neptune Comb|t13 h22 Nr f:stone|gregtech:22 Proteus Stone Dust, Triton Stone Dust
 Nether Shard|GregTech|Nether Shard Comb|t46 h00 Dr f:stone|gregtech:50
+Netherite|GregTech|Netherite Comb|t66 h00 Bc f:nether wart|gregtech:60 Netherite Comb
 Neutronium|GregTech|Neutronium Comb|t66 h22 B f:dragon egg|gregtech:62
 Nexus|Magic Bees||t24 h02 D f:aura node|magicbees:31 Crystalline Pollen
 Nickel|GregTech|Slag Comb, Nickel Comb, Platinum Comb|t13 h11 Dc f:vines or fern; t33 h11 Bc f:flowers|gregtech:31; magicbees:31 Nickel Nugget

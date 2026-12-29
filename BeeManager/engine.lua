@@ -23,7 +23,7 @@ local DEFAULTS = { resume = 90, rotate_minutes = 0, warn_minutes = 30, use_queen
 local E = { apiaries = {}, items = {}, log = {}, errors = {}, robots = {}, bees = {}, targets = {},
             cfg = {}, blocked = {}, trusted = {}, fits = {}, sleeping = {}, unfit = {}, clock = 0, paused = false, status = "Starting" }
 E.DEFAULTS = DEFAULTS
-E.VERSION = 9                                      -- change it here and in app.lua together
+E.VERSION = 10                                     -- change it here and in app.lua together
 
 ---------------------------------------------------------------- helpers
 local function say(text)
@@ -739,17 +739,28 @@ function E.specials()
   return all
 end
 
+-- The climate a plan was made for. After an update of the list it can be another one: then the bee
+-- that works with the old cards comes out once.
+local function climateKey(w) return w.only or w.exact[1] .. "/" .. w.exact[2] end
+local function planHolds(bee, plan)
+  if not plan or not plan.cards then return plan ~= nil end
+  for _, w in ipairs(E.wants(bee)) do
+    if w.special and w.exact and climateKey(w) == plan.climate then return true end
+  end
+  return false
+end
+
 -- Cards for the special products of a.bee. slots = { free = n, fixed = {} } as the robot saw them.
 -- Returns a plan: { cards = list } or { why = text }, or nil when there is nothing to plan.
 local function planFor(a, needed)
   local w = a.robot.chest and E.cfg.special_combs and E.cfg.use_cards and E.special(a.bee)
   if not w then return nil end
   if w.only == "mega" then return { why = "only the Mega Apiary makes " .. w.special, never = true } end
-  if w.only == "hermit" then return { cards = {} } end
+  if w.only == "hermit" then return { cards = {}, climate = climateKey(w) } end
   if (E.unfit[a.bee] or 0) > E.clock then return { why = "she needs another card as well, no slot is left" } end
   local free = a.slots.free - (needed or 0)
   local list = climateCards(w.exact, a.y, free, a.robot.cards or {}, a.slots.fixed)
-  if list then return { cards = list } end
+  if list then return { cards = list, climate = climateKey(w) } end
   local ideal, slots = climateCards(w.exact, a.y, 4, nil, a.slots.fixed)
   if not ideal then return { why = "the cards you left in this apiary make another climate" } end
   if slots > free then
@@ -794,7 +805,7 @@ local function prepareCards(a)
   local special = a.robot.chest and E.cfg.special_combs and E.cfg.use_cards and E.special(a.bee, a.robot)
   if special then readChest(a.robot) end         -- the cards of the last bee may just have come back
   if not useCards(a) then
-    if special and special.only == "hermit" then a.plan = { cards = {} }
+    if special and special.only == "hermit" then a.plan = { cards = {}, climate = climateKey(special) }
     elseif special then
       a.plan = { why = special.only and "only the Mega Apiary makes " .. special.special or "needs " .. select(2, E.specialText(special)) .. ", not in the chest", never = special.only and true }
       a.slots, a.retry = nil, nil
@@ -1191,8 +1202,8 @@ local function apiaryLoop(a)
   local it = before and E.byName[before.item]
   if it and it.wanted and not used("item", before.item, a) and not used("bee", before.bee, a)
      and call(a.machine, "hasWork") and call(a.machine, "isWorkAllowed")
-     -- loaded by an older version: once out and in again, with the cards for her special comb
-     and (before.plan or not (a.robot.chest and E.cfg.special_combs and E.cfg.use_cards and E.special(before.bee))) then
+     -- loaded by an older version or for a climate that was wrong in the list: once out and in again, with the cards for her special comb
+     and (planHolds(before.bee, before.plan) or not (a.robot.chest and E.cfg.special_combs and E.cfg.use_cards and E.special(before.bee))) then
     a.bee, a.item, a.loaded, a.paired, a.plan = before.bee, before.item, true, before.paired, before.plan
     a.slots, a.retry = a.plan and a.plan.slots, 60
     say(a.name .. ": still working, " .. a.bee)
