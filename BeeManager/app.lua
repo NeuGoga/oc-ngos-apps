@@ -14,7 +14,7 @@ local GREEN, GRAY = 0x00FF00, 0x999999
 
 -- The engine stays in memory, so opening the app again shows the same one.
 -- After an update the old one must go: the bees keep working, the new one looks where they are.
-local VERSION = 12
+local VERSION = 13
 local E, paused = _G.beemanager, nil
 if E and E.VERSION ~= VERSION then
   E.stop()
@@ -236,7 +236,7 @@ function editPage(name)
     title(name)
     clear(2, h)
     button(2, 2, "Back", function() open(mainPage) end)
-    put(2, 4, ("In ME: %s   Wanted: %s"):format(number(it.have), number(it.target)), nil, nil, w - 2)
+    put(2, 4, ("In ME: %s   Wanted: %s%s"):format(number(it.have), number(it.target), it.litres and "   litres of fluid" or ""), nil, nil, w - 2)
     local x = button(2, 6, "Change amount", function()
       askNumber("How much " .. name .. " to keep?", it.target, function(n)
         if n > 0 then E.setTarget(name, n, it.fluid) end

@@ -37,8 +37,16 @@ The first apiaries stand one step ahead of the robot or right beside it, both wo
 below the lane are found as well.
 
 - The robot looks into the lane. It never turns, and it returns to chest and charger after every job.
-- Every step must touch at least one apiary: at the first step without one it turns back. At most 60 steps
-  and 120 apiaries.
+- Up to two steps in a row may have no apiary, the robot walks on. After three it turns back. At most 60 steps and 120 apiaries.
+- Saves adapters: put them **into the rows**, apiary - adapter - apiary. One adapter touches the apiary before and behind it:
+
+```
+            [apiary][adapter][apiary]  [apiary][adapter][apiary]
+ [charger][ROBOT] ----->  free lane
+            [apiary][adapter][apiary]  [apiary][adapter][apiary]
+```
+
+  The cable goes along the outer side of the adapters.
 - Keep the lane empty, and put no chest or ME Interface directly above or below it: the robot knows its home by them.
 - Every apiary still needs an adapter, and every adapter side with a machine counts as a component. Look at
   the limit of your CPU; a server with Component Buses allows more.
@@ -92,6 +100,8 @@ above or in front of the robot; move the charger to a free side. Then
 
 Only drones are ever thrown away. Without a trash can they collect in the chest, and once an apiary holds
 64 of them new ones leave with the combs. Filter them out there or the comb line can clog.
+If the pipe behind the apiary takes no bees, they fill its 9 output slots and it stops. The robot takes them out
+when it sees that (trash can or chest); the log says "bees blocked the output".
 
 Bees need no scanning, the robot goes by their name: 1 princess + at least 1 drone in the chest or ME.
 Put only **pure** bees there. An unscanned hybrid looks the same as a pure bee; scanned hybrids are refused.
@@ -180,6 +190,8 @@ Otherwise she stays in the chest, the screen says what is missing, and the apiar
 comb always work. Setup > No special comb switches this off.
 
 - **+ Add**: search the bee, search the resource, type the amount. Bees you own come first (green).
+  Fluids are in the same list, marked "fluid, in litres". The ME network does not list a fluid of which it
+  holds nothing: type its name then (Krypton), it is found as soon as there is some.
 - Click a row to change the amount, add another bee for it, or delete it.
 - **Make now** (click a row): this resource goes first. If no apiary is free, the one with the least urgent work gives way
   after its cycle. It ends when the wanted amount is there; if it was there already, it runs until **Stop making it now**.

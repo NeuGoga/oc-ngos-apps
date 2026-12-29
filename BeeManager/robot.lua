@@ -10,7 +10,7 @@ local computer  = require("computer")
 local event     = require("event")
 local serial    = require("serialization")
 
-local VERSION, PORT = 5, 4477
+local VERSION, PORT = 6, 4477
 local QUEEN, DRONE, OLD_QUEEN, OLD_DRONE, EXTRA, CARDS = 1, 2, 3, 4, 5, 6   -- robot slots, cards from 6 on
 
 local function part(name)
@@ -324,10 +324,12 @@ local commands = {}
 
 function commands.info() return { version = VERSION } end
 
--- Walks ahead as long as every step touches an apiary and lists them all.
+-- Walks ahead and lists all apiaries it touches. Up to GAP steps in a row may have none: there stand
+-- the adapters, each between two apiaries.
+local GAP = 2
 local AUTOMATION = 32215                         -- damage value of the Automation Upgrade
 function commands.survey()
-  local sides = {}
+  local sides, empty = {}, 0
   local function look()
     local any = false
     for side = 0, 5 do
@@ -355,7 +357,8 @@ function commands.survey()
       break
     end
     place = place + 1
-    if not look() then break end
+    empty = look() and 0 or empty + 1
+    if empty > GAP then break end
   end
   home()
   return { ok = true, sides = sides, interface = findInterface(), chest = findChest(), trash = findTrash() }
@@ -620,11 +623,45 @@ function commands.load(a)
   return { ok = true }
 end
 
+-- Bees in the output slots: when the pipe behind the apiary takes no bees they pile up there until
+-- nothing fits any more and the apiary stops. Combs are left alone. Returns how many came out.
+local OUTPUT, OUTPUTS = 12, 9
+local function sweep(side, dronesOnly)
+  local taken = 0
+  for round = 1, 3 do
+    local before = taken
+    for slot = OUTPUT, OUTPUT + OUTPUTS - 1 do
+      local b = read(inv.getStackInSlot(side, slot))
+      if b and (b.kind == "drone" or not dronesOnly and (b.kind == "princess" or b.kind == "queen")) then
+        local into
+        for i = CARDS, bot.inventorySize() do if not into and bot.count(i) == 0 then into = i end end
+        if not into then return taken end
+        bot.select(into)
+        -- GregTech gives nothing out through the main face, so the other sides are tried too
+        for from = -1, 5 do
+          local got = inv.suckFromSlot(side, slot, 64, from >= 0 and from or nil)
+          if tonumber(got) then taken = taken + got break end
+        end
+      end
+    end
+    if taken == before or round == 3 then break end
+    os.sleep(1)                                  -- what was still waiting inside comes out now
+  end
+  return taken
+end
+
 function commands.pull(a)
   if describe(OLD_QUEEN) or describe(OLD_DRONE) then return { bad = "robot hands are full" } end
   go(a.pos)
   swap("swapQueen", a.side, OLD_QUEEN)
   swap("swapDrone", a.side, OLD_DRONE)
+  local q = describe(OLD_QUEEN)
+  if not (q and q.kind == "queen") and sweep(a.side) > 0 and not q then
+    for i = CARDS, bot.inventorySize() do        -- the princess was among them
+      local b = describe(i)
+      if b and b.kind ~= "drone" and bot.count(OLD_QUEEN) == 0 then bot.select(i) bot.transferTo(OLD_QUEEN) end
+    end
+  end
   return { ok = true, queen = describe(OLD_QUEEN), drone = describe(OLD_DRONE) }
 end
 
@@ -681,18 +718,30 @@ function commands.trim(a)
   if describe(OLD_DRONE) or describe(EXTRA) then return { bad = "robot hands are full" } end
   go(a.pos)
   swap("swapDrone", a.side, OLD_DRONE)
-  local count = bot.count(OLD_DRONE)
-  if count == 0 then return { ok = true, count = 0 } end
+  local count, swept = bot.count(OLD_DRONE), sweep(a.side, true)
+  if count == 0 and swept == 0 then return { ok = true, count = 0 } end
   if count > 1 then
     bot.select(OLD_DRONE)
     bot.transferTo(EXTRA, count - 1)
   end
-  swap("swapDrone", a.side, OLD_DRONE)
-  if pcall(home) and count > 1 then
-    bot.select(EXTRA)
-    bot.drop(findTrash(), 64)
+  if count > 0 then swap("swapDrone", a.side, OLD_DRONE) end
+  if pcall(home) then
+    local trash = findTrash()
+    for i = EXTRA, swept > 0 and bot.inventorySize() or EXTRA do
+      local b = describe(i)
+      if b and b.kind == "drone" then bot.select(i) bot.drop(trash, 64) end
+    end
   end
-  return { ok = true, count = count }
+  return { ok = true, count = count, swept = swept }
+end
+
+-- The apiary stands still: take out bees that block its output.
+function commands.sweep(a)
+  go(a.pos)
+  local count = sweep(a.side)
+  local r = commands.stash(a)
+  r.count = count
+  return r
 end
 
 ---------------------------------------------------------------- a new program over the radio

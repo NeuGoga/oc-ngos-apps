@@ -23,7 +23,7 @@ local DEFAULTS = { resume = 90, rotate_minutes = 0, warn_minutes = 30, use_queen
 local E = { apiaries = {}, items = {}, log = {}, errors = {}, robots = {}, bees = {}, targets = {},
             cfg = {}, blocked = {}, trusted = {}, fits = {}, sleeping = {}, unfit = {}, clock = 0, paused = false, status = "Starting" }
 E.DEFAULTS = DEFAULTS
-E.VERSION = 12                                     -- change it here and in app.lua together
+E.VERSION = 13                                     -- change it here and in app.lua together
 
 ---------------------------------------------------------------- helpers
 local function say(text)
@@ -101,7 +101,8 @@ local function buildItems()
   local old, problems = E.byName or {}, {}
   E.items, E.byName = {}, {}
   for name, target in pairs(E.targets) do
-    local fluid = type(target) == "table" and target.fluid or nil
+    local fluid = nil              -- true, false, or nil: not known
+    if type(target) == "table" then fluid = target.fluid end
     local amount = type(target) == "table" and target.amount or target
     if type(name) == "string" and type(amount) == "number" and amount > 0 then
       local it = old[name] or { name = name }
@@ -152,7 +153,8 @@ function E.removeBee(bee, resource)
 end
 
 function E.setTarget(resource, amount, fluid)
-  E.targets[resource] = fluid and { amount = amount, fluid = true } or amount
+  if fluid == nil then E.targets[resource] = amount
+  else E.targets[resource] = { amount = amount, fluid = fluid } end
 end
 
 function E.removeItem(resource)
@@ -163,15 +165,25 @@ function E.removeItem(resource)
 end
 
 ---------------------------------------------------------------- ME network
+-- A fluid of which nothing is stored is not in the answer of the ME network.
+local function countFluid(it)
+  local list = call(E.me, "getFluidsInNetwork")
+  if type(list) ~= "table" then return nil end
+  local name, total, found = it.name:lower(), 0, false
+  for _, f in ipairs(list) do
+    if tostring(f.label):lower() == name or tostring(f.name):lower() == name then
+      total, found = total + (f.amount or f.size or 0), true
+    end
+  end
+  return math.floor(total), found
+end
+
 local function count(it)
   if it.fluid then
-    local list = call(E.me, "getFluidsInNetwork")
-    if type(list) ~= "table" then return nil end
-    for _, f in ipairs(list) do
-      if f.label == it.name or f.name == it.name then return math.floor(f.amount or f.size or 0) end
-    end
-    return 0
+    it.litres = true
+    return (countFluid(it))
   end
+  it.litres = nil
   if it.id then                                 -- quick question about one exact item
     local st = call(E.me, "getItemInNetwork", it.id)
     if type(st) == "table" and st.label == it.name then return math.floor(st.size or 0) end
@@ -181,6 +193,10 @@ local function count(it)
   local total, last, kinds = 0, nil, 0
   for _, st in ipairs(list) do
     if st.label == it.name then total, last, kinds = total + (st.size or 0), st, kinds + 1 end
+  end
+  if kinds == 0 and it.fluid == nil then        -- the name was typed: it may be a fluid
+    local litres, found = countFluid(it)
+    if found then it.litres = true return litres end
   end
   it.id = kinds == 1 and not last.hasTag and { name = last.name, damage = last.damage } or nil
   return math.floor(total)
@@ -216,21 +232,25 @@ end
 
 -- Names for the search list. Two smaller questions need less memory than one.
 function E.listItems()
-  local names, seen = {}, {}
+  local names, seen, note = {}, {}, nil
   local function add(label, fluid)
-    if type(label) == "string" and not seen[label] then
-      seen[label] = true
+    local key = tostring(fluid) .. tostring(label)
+    if type(label) == "string" and not seen[key] then
+      seen[key] = true
       names[#names + 1] = { text = label, fluid = fluid }
     end
   end
   for _, craftable in ipairs({ false, true }) do
     local list = call(E.me, "getItemsInNetwork", { hasTag = false, isCraftable = craftable })
-    if type(list) ~= "table" then return names, "Too many items to list, type the exact name" end
-    for _, st in ipairs(list) do add(st.label) end
+    if type(list) ~= "table" then note = "Too many items to list, type the exact name" break end
+    for _, st in ipairs(list) do add(st.label, false) end
   end
   for _, f in ipairs(call(E.me, "getFluidsInNetwork") or {}) do add(f.label, true) end
-  table.sort(names, function(a, b) return a.text < b.text end)
-  return names
+  table.sort(names, function(a, b)
+    if a.text ~= b.text then return a.text < b.text end
+    return a.fluid and not b.fluid
+  end)
+  return names, note
 end
 
 ---------------------------------------------------------------- talking to the robots
@@ -1247,8 +1267,26 @@ local function trim(a, seconds)
     return r.ok, r.bad
   end)
   if not (r and r.ok) then return 120 end
+  if (r.swept or 0) > 0 then
+    a.trashed = (a.trashed or 0) + r.swept
+    say(("%s: %d drones lay in the output, the pipe does not take bees"):format(a.name, r.swept))
+  end
   if r.count > 1 then a.trashed = (a.trashed or 0) + r.count - 1 end
   return math.max(30, math.min(600, seconds * 24 / math.max(1, r.count)))
+end
+
+-- An apiary with a full output starts nothing. Bees in it are taken out, once per standstill.
+local function sweep(a)
+  if a.swept or (tonumber(a.robot.version) or 0) < 6 then return false end
+  a.swept = true
+  local r
+  withRobot(a, function()
+    r = ask(a.robot, "sweep", { side = a.side, pos = a.pos, keep = math.max(1, E.cfg.keep_drones) })
+    return r.ok, r.bad
+  end)
+  if not r or (r.count or 0) == 0 then return false end
+  say(("%s: %d bees blocked the output, taken out. The pipe behind it does not take bees"):format(a.name, r.count))
+  return true
 end
 
 -- Watches a working apiary. Returns "done", "rotate" or "stopped".
@@ -1296,7 +1334,7 @@ local function work(a)
     if call(a.machine, "hasWork") then
       idle = nil
       if p ~= lastP then
-        lastP, moved, a.note, a.waited = p, E.clock, nil, nil
+        lastP, moved, a.note, a.waited, a.swept = p, E.clock, nil, nil, nil
         -- mating takes 100 ticks at most, so this is a queen at work: the bee can live here
         if a.robot.chest and not E.fits[fitKey(a)] and (call(a.machine, "getWorkMaxProgress") or 0) > 100 then
           local needs = {}
@@ -1312,11 +1350,15 @@ local function work(a)
     else
       idle = idle or E.clock
       if E.clock - idle > (a.waited and 700 or math.max(12, pace(2.5))) then
-        if not useCards(a) then return "stopped" end
-        local result = fit(a)
-        if result == "stopped" or result == "asleep" or result == "special" then return result end
-        a.state, idle = "WORKING", nil
-        if result == "wait" then idle = E.clock end
+        if sweep(a) then
+          a.state, idle = "WORKING", nil
+        else
+          if not useCards(a) then return "stopped" end
+          local result = fit(a)
+          if result == "stopped" or result == "asleep" or result == "special" then return result end
+          a.state, idle = "WORKING", nil
+          if result == "wait" then idle = E.clock end
+        end
       end
     end
 
