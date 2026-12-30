@@ -16,7 +16,7 @@ local COLORS = { WORKING = 0x3399FF, READY = GREEN, FULL = GREEN, WAITING = YELL
 
 -- The engine stays in memory, so opening the app again shows the same one.
 -- After an update the old one is replaced: it asks the machines to stop, the new one goes on.
-local VERSION = 3
+local VERSION = 4
 local E = _G.waterline
 if E and E.VERSION ~= VERSION then
   E.stop()
@@ -33,15 +33,21 @@ E.start()
 ---------------------------------------------------------------- drawing
 local buttons, page, message = {}, nil, nil
 
+local bgNow, fgNow                               -- colours set last, only valid while one page is drawn: NgOS draws too
 local function put(x, y, text, fg, bg, width)
   if y > h or y < 1 or width < 1 then return end
-  gpu.setBackground(bg or T.bg)
-  gpu.setForeground(fg or T.text)
+  bg, fg = bg or T.bg, fg or T.text
+  if bg ~= bgNow then gpu.setBackground(bg) bgNow = bg end
+  if fg ~= fgNow then gpu.setForeground(fg) fgNow = fg end
   text = unicode.sub(tostring(text), 1, width)
   gpu.set(x, y, text .. string.rep(" ", width - unicode.len(text)))
 end
 local function line(y, text, fg, bg) put(1, y, text, fg, bg, w) end
-local function clear(y1, y2) for y = y1, y2 do line(y, "") end end
+local function clear(y1, y2)
+  if y2 < y1 then return end
+  if bgNow ~= T.bg then gpu.setBackground(T.bg) bgNow = T.bg end
+  gpu.fill(1, y1, w, y2 - y1 + 1, " ")
+end
 local function title(text) put(1, 1, " " .. text, T.headerText, T.header, w - 2) end  -- NgOS owns the last 2 cells
 local function area(x1, x2, y, action) buttons[#buttons + 1] = { x1 = x1, x2 = x2, y = y, action = action } end
 
@@ -378,7 +384,7 @@ gpu.fill(1, 1, w, h, " ")
 while true do
   if computer.uptime() >= nextDraw then
     nextDraw = computer.uptime() + 1
-    buttons = {}
+    buttons, bgNow, fgNow = {}, nil, nil
     page.draw()
   end
   local ev
@@ -394,7 +400,9 @@ while true do
   elseif ev[1] == "key_down" and page.key then
     page.key(ev[3] or 0, ev[4] or 0)
     nextDraw = 0
-  elseif ev[1] == "refresh" then
+  elseif ev[1] == "refresh" or ev[1] == "screen_resized" then
+    w, h = gpu.getResolution()
+    T = ngos and ngos.theme or T
     nextDraw = 0
   elseif ev[1] == "interrupted" and not ngos then
     E.stop()

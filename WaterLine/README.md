@@ -56,6 +56,6 @@ Open the NgOS **Store** and install **WaterLine**. (By hand: copy `app.lua`, `en
 
 - Grade 3: a cycle is only allowed when there is PAC for all of it (900,000 L, or 800,000 L with water boost).
 - The plant starts the next cycle the moment one ends, so you get about one cycle more than the amount you set.
-- Pause lets the running cycle finish. Minimizing the app is fine, it keeps working.
+- Pause lets the running cycle finish. Minimizing the app or closing it with X is fine, it keeps working.
 - After a computer restart open the app once. Until then the units may run without chemicals, and the water of those cycles is mostly lost.
 - Settings are in `/etc/waterline/settings.cfg`.

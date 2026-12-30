@@ -21,7 +21,7 @@ local COMMON = {
 }
 
 local E = {
-  VERSION = 3,                         -- change it here and in app.lua together
+  VERSION = 4,                         -- change it here and in app.lua together
   CYCLE = 120, SIDES = { [0] = "down", "up", "north", "south", "west", "east" },
   NAMES = { "Clarifier", "Ozonation", "Flocculation", "pH Adjustment", "Plasma Heating",
             "UV Treatment", "Degassing", "Baryonic Perfection" },
@@ -560,10 +560,25 @@ function E.step()
   end
 end
 
+-- computer.freeMemory counts garbage as used, and NgOS closes an app when it falls below 16 KB. Asking for
+-- more memory than there is makes Lua clean up completely.
+local tidyAt = 0
+local function tidy()
+  if computer.uptime() < tidyAt or computer.freeMemory() > 48 * 1024 then return end
+  tidyAt = computer.uptime() + 0.5
+  pcall(table.unpack, {}, 1, 900000)             -- 14 MB; string.rep would not do, Lua 5.3 fails there without cleaning
+end
+-- An error that leaves a timer makes NgOS close the app that is on the screen, so it ends here.
+local function tick()
+  local ok, err = pcall(E.step)
+  if not ok then pcall(say, nil, "Error: " .. tostring(err)) end
+  tidy()
+end
+
 function E.start()
   if E.timer then return end
   lastTime = computer.uptime()
-  E.timer = event.timer(0.05, function() E.step() end, math.huge)
+  E.timer = event.timer(0.05, tick, math.huge)
 end
 
 function E.stop()

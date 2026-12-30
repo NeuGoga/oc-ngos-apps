@@ -23,7 +23,7 @@ local DEFAULTS = { resume = 90, rotate_minutes = 0, warn_minutes = 30, use_queen
 local E = { apiaries = {}, items = {}, log = {}, errors = {}, robots = {}, bees = {}, targets = {},
             cfg = {}, blocked = {}, trusted = {}, fits = {}, sleeping = {}, unfit = {}, clock = 0, paused = false, status = "Starting" }
 E.DEFAULTS = DEFAULTS
-E.VERSION = 16                                     -- change it here and in app.lua together
+E.VERSION = 17                                     -- change it here and in app.lua together
 
 ---------------------------------------------------------------- helpers
 local function say(text)
@@ -400,9 +400,9 @@ end
 -- The store puts it next to this file. From version 5 on a robot takes it over the radio.
 local PROGRAM, TAKES_UPDATES, PIECE = "/apps/BeeManager/robot.lua", 5, 3000
 
-function E.checkProgram()
+function E.checkProgram(whole)                   -- its version is in the first lines
   local f = io.open(PROGRAM, "r")
-  local text = f and f:read("*a") or ""
+  local text = f and f:read(whole and "*a" or 4096) or ""
   if f then f:close() end
   E.robotVersion = tonumber(text:match("local VERSION, PORT = (%d+)")) or 0
   return text
@@ -419,7 +419,7 @@ function E.outdated()
 end
 
 local function updateRobot(r)
-  local short, text = "Robot " .. r.address:sub(1, 4), E.checkProgram()
+  local short, text = "Robot " .. r.address:sub(1, 4), E.checkProgram(true)
   local version, good, why = E.robotVersion, load(text, "=robot.lua")
   if not good then return short .. ": robot.lua on this computer is damaged, update BeeManager again: " .. tostring(why) end
   local parts, sum = math.ceil(#text / PIECE), 0
@@ -1835,10 +1835,25 @@ function E.pause(on)
   say(on and "Paused, apiaries stop after this cycle" or "Running")
 end
 
+-- computer.freeMemory counts garbage as used, and NgOS closes an app when it falls below 16 KB. Asking for
+-- more memory than there is makes Lua clean up completely.
+local tidyAt = 0
+local function tidy()
+  if computer.uptime() < tidyAt or computer.freeMemory() > 48 * 1024 then return end
+  tidyAt = computer.uptime() + 0.5
+  pcall(table.unpack, {}, 1, 900000)             -- 14 MB; string.rep would not do, Lua 5.3 fails there without cleaning
+end
+-- An error that leaves a timer makes NgOS close the app that is on the screen, so it ends here.
+local function tick()
+  local ok, err = pcall(E.step)
+  if not ok then pcall(say, "Error: " .. tostring(err)) end
+  tidy()
+end
+
 function E.start()
   if E.timer then return end
   event.listen("modem_message", onMessage)
-  E.timer = event.timer(0.1, function() E.step() end, math.huge)
+  E.timer = event.timer(0.1, tick, math.huge)
 end
 
 function E.stop()

@@ -14,7 +14,7 @@ local GREEN, GRAY = 0x00FF00, 0x999999
 
 -- The engine stays in memory, so opening the app again shows the same one.
 -- After an update the old one must go: the bees keep working, the new one looks where they are.
-local VERSION = 16
+local VERSION = 17
 local E, paused = _G.beemanager, nil
 if E and E.VERSION ~= VERSION then
   E.stop()
@@ -33,9 +33,11 @@ E.start()
 ---------------------------------------------------------------- drawing
 local buttons, scroll, page, fresh = {}, 0, nil, true
 
+local bgNow, fgNow                               -- colours set last, only valid while one page is drawn: NgOS draws too
 local function put(x, y, text, fg, bg, width)
-  gpu.setBackground(bg or T.bg)
-  gpu.setForeground(fg or T.text)
+  bg, fg = bg or T.bg, fg or T.text
+  if bg ~= bgNow then gpu.setBackground(bg) bgNow = bg end
+  if fg ~= fgNow then gpu.setForeground(fg) fgNow = fg end
   text = unicode.sub(tostring(text), 1, width)
   gpu.set(x, y, text .. string.rep(" ", width - unicode.len(text)))
 end
@@ -64,7 +66,11 @@ local function title(text)                      -- NgOS owns the last two cells 
   put(1, 1, " " .. text, T.headerText, T.header, w - 2)
 end
 
-local function clear(y1, y2) for y = y1, y2 do line(y, "") end end
+local function clear(y1, y2)
+  if y2 < y1 then return end
+  if bgNow ~= T.bg then gpu.setBackground(T.bg) bgNow = T.bg end
+  gpu.fill(1, y1, w, y2 - y1 + 1, " ")
+end
 
 ---------------------------------------------------------------- pages
 local mainPage, setupPage, editPage, restartPage
@@ -110,6 +116,7 @@ local function picker(heading, rows, free, note, done, back)
     if p.at > p.top + size then p.top = p.at - size end
   end
   function p.draw()
+    size = h - 6                                 -- the screen can change
     title(heading)
     local x = button(2, 2, "Back", back)
     put(x, 2, note or "", T.warn, nil, w - x + 1)
@@ -540,7 +547,7 @@ gpu.fill(1, 1, w, h, " ")
 while true do
   if computer.uptime() >= nextDraw then
     nextDraw = computer.uptime() + 1
-    buttons = {}
+    buttons, bgNow, fgNow = {}, nil, nil
     if fresh then clear(2, h) fresh = false end    -- nothing of the last page may stay
     page.draw()
     if page.after then page.after() nextDraw = 0 end
@@ -564,8 +571,10 @@ while true do
   elseif ev[1] == "scroll" then
     if page.wheel then page.wheel(ev[5] or 0, ev[4]) else scroll = math.max(0, scroll - (ev[5] or 0)) end
     nextDraw = 0
-  elseif ev[1] == "refresh" then
-    nextDraw = 0
+  elseif ev[1] == "refresh" or ev[1] == "screen_resized" then
+    w, h = gpu.getResolution()
+    T = ngos and ngos.theme or T
+    fresh, nextDraw = true, 0
   elseif ev[1] == "interrupted" and not ngos then
     E.stop()
     _G.beemanager = nil

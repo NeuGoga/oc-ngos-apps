@@ -9,7 +9,7 @@ local serial    = require("serialization")
 local PORT = 4478
 local gpu = component.gpu
 local w, h = gpu.getResolution()
-local ngos = _G.ngos
+local ngos = ngos                                -- NgOS gives every app its own, with onClose
 local T = ngos and ngos.theme or { bg = 0x000000, header = 0x333333, headerText = 0x00FFFF,
   accent = 0x0000FF, text = 0xFFFFFF, warn = 0xFFFF00, err = 0xFF0000, white = 0xFFFFFF }
 local GREEN, GRAY = 0x00FF00, 0x999999
@@ -46,12 +46,13 @@ local function onRadio(_, _, from, port, _, tag, id, text)
   if robot and from ~= robot then return end
   robot, heard = from, computer.uptime()
   local j = table.remove(jobs, 1)
-  local reply = serial.unserialize(text)
-  if j.done and type(reply) == "table" then j.done(reply) end
+  local good, reply = pcall(serial.unserialize, text or "")
+  if good and j.done and type(reply) == "table" then j.done(reply) end
 end
 if _G.genelabApp then event.ignore("modem_message", _G.genelabApp) end
 _G.genelabApp = onRadio
 event.listen("modem_message", onRadio)
+if ngos and ngos.onClose then ngos.onClose(function() _G.genelabApp = nil end) end      -- else it would hold the memory of this app
 if modem then
   modem.open(PORT)
   if modem.isWireless() then pcall(modem.setStrength, 400) end
@@ -61,9 +62,9 @@ end
 -- The store puts it next to this file. From version 4 on the robot takes it over the radio.
 local PROGRAM, PIECE = "/apps/GeneLab/robot.lua", 3000
 local newest, up = 0, nil                        -- version of the file; a running update { text, bad, over, till }
-local function readProgram()
+local function readProgram(whole)                -- its version is in the first lines
   local f = io.open(PROGRAM, "r")
-  local text = f and f:read("*a") or ""
+  local text = f and f:read(whole and "*a" or 4096) or ""
   if f then f:close() end
   newest = tonumber(text:match("local VERSION, PORT = (%d+)")) or 0
   return text
@@ -71,7 +72,7 @@ end
 readProgram()
 
 local function updateRobot()
-  local text = readProgram()
+  local text = readProgram(true)
   local good, why = load(text, "=robot.lua")
   up = { text = "The new program is on its way", want = newest }
   local mine = up
@@ -146,9 +147,11 @@ local UPDATE = "wget -f https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/m
 ---------------------------------------------------------------- drawing
 local buttons, page, fresh = {}, nil, true
 
+local bgNow, fgNow                               -- colours set last, only valid while one page is drawn: NgOS draws too
 local function put(x, y, text, fg, bg, width)
-  gpu.setBackground(bg or T.bg)
-  gpu.setForeground(fg or T.text)
+  bg, fg = bg or T.bg, fg or T.text
+  if bg ~= bgNow then gpu.setBackground(bg) bgNow = bg end
+  if fg ~= fgNow then gpu.setForeground(fg) fgNow = fg end
   text = unicode.sub(tostring(text), 1, width)
   gpu.set(x, y, text .. string.rep(" ", width - unicode.len(text)))
 end
@@ -167,7 +170,7 @@ local function button(x, y, text, action)
 end
 local function title(text) put(1, 1, " " .. text, T.headerText, T.header, w - 2) end   -- NgOS owns the last two cells
 local function clear(from, to)
-  gpu.setBackground(T.bg)
+  if bgNow ~= T.bg then gpu.setBackground(T.bg) bgNow = T.bg end
   if to >= from then gpu.fill(1, from, w, to - from + 1, " ") end
 end
 local function open(p) page, fresh = p, true end
@@ -555,6 +558,14 @@ function robotPage.draw()
 end
 
 ---------------------------------------------------------------- main loop
+-- computer.freeMemory counts garbage as used, and NgOS closes an app when it falls below 16 KB. Asking for
+-- more memory than there is makes Lua clean up completely.
+local tidyAt = 0
+local function tidy()
+  if computer.uptime() < tidyAt or computer.freeMemory() > 48 * 1024 then return end
+  tidyAt = computer.uptime() + 0.5
+  pcall(table.unpack, {}, 1, 900000)             -- 14 MB; string.rep would not do, Lua 5.3 fails there without cleaning
+end
 page = mainPage
 status()
 local nextDraw, nextStatus = 0, computer.uptime() + 2
@@ -573,9 +584,10 @@ while true do
     end
   end
   send()
+  tidy()
   if now >= nextDraw then
     nextDraw = now + 1
-    buttons = {}
+    buttons, bgNow, fgNow = {}, nil, nil
     if fresh then clear(2, h) fresh = false end
     page.draw()
   end
@@ -594,7 +606,11 @@ while true do
   elseif ev[1] == "scroll" and page.wheel then
     page.wheel(ev[5] or 0)
     nextDraw = 0
-  elseif ev[1] == "modem_message" or ev[1] == "refresh" then
+  elseif ev[1] == "refresh" or ev[1] == "screen_resized" then
+    w, h = gpu.getResolution()
+    T = ngos and ngos.theme or T
+    fresh, nextDraw = true, 0
+  elseif ev[1] == "modem_message" then
     nextDraw = math.min(nextDraw, now + 0.3)
   elseif ev[1] == "interrupted" and not ngos then
     event.ignore("modem_message", onRadio)
