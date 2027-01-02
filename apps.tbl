@@ -40,5 +40,11 @@
     name = "CrashLog",
     desc = "View recent app & system crash logs",
     manifest = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/CrashLog/manifest.tbl"
+  },
+  {
+    id = "Todo",
+    name = "Todo",
+    desc = "Jira-lite task board with priority, assignees, and fullscreen Wall mode",
+    manifest = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/Todo/manifest.tbl"
   }
 }

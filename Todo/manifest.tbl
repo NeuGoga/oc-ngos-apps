@@ -1,0 +1,9 @@
+{
+  version = "1.0.0",
+  files = {
+    ["app.lua"] = {
+      url = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/Todo/app.lua",
+      sha256 = "9a010042e77546d25cb829b3285e71ec2e0e532c8190e493bd2959297591c9e1"
+    }
+  }
+}
