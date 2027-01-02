@@ -34,5 +34,11 @@
     name = "GeneLab",
     desc = "Gives bees the genes of your Genetic Template (beta, needs a robot)",
     manifest = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/GeneLab/manifest.tbl"
+  },
+  {
+    id = "CrashLog",
+    name = "CrashLog",
+    desc = "View recent app & system crash logs",
+    manifest = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/CrashLog/manifest.tbl"
   }
 }

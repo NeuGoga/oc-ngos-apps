@@ -1,0 +1,9 @@
+{
+  version = "1.0.0",
+  files = {
+    ["app.lua"] = {
+      url = "https://raw.githubusercontent.com/NeuGoga/oc-ngos-apps/main/CrashLog/app.lua",
+      sha256 = "c2637bd755f3c98ca4bf4dd7cb2205c5d922bc5a2334f7f59b1e108dfc5fe2e2"
+    }
+  }
+}
